@@ -1,4 +1,4 @@
-Status: claimed
+Status: resolved
 Type: task
 
 # 外观与面板体验
@@ -22,4 +22,8 @@ Type: task
 
 截图与日志：`artifacts/settings-ui/20261117-112838/`、`artifacts/appearance-ui/20261117-114002/`、`artifacts/ssh-ui/20261117-114016/`、`artifacts/sftp-ui/20261117-113135/`。
 
-最后调整为活动任务优先、最近完成任务随后；该调整已编译并通过静态检查。用户按 Esc 停止了最终上传选择器自动化，因此最后一次队列排序视觉复查暂未完成。本任务暂保持 claimed；实现随本次界面改动提交。未进行正式性能采样，重启冷启动与全新 Windows 环境验收继续保留待验。
+最后调整为活动任务优先、最近完成任务随后；该调整已编译并通过静态检查。用户按 Esc 停止了最终上传选择器自动化，因此当时未完成队列排序视觉复查；结果见下方结论。
+
+## Answer
+
+2026-11-20：在 Windows 原生文件选择器中向隔离回环 SFTP 上传两个文本文件，再启动 32 MiB 上传。截图和 UI 卡片位置证实活动任务在顶部，后续已结束卡片由新到旧；大文件传完后，三个任务均显示已完成，逐文件 SHA-256 与源文件一致。SFTP 文件管理专项也通过，程序和 fixture 已退出。证据：`artifacts/sftp-ui/20261120-104248/queue-active.png`、`queue-complete.png`、两份 UI 快照和 `queue-result.json`。本次未修改产品。

@@ -3,8 +3,8 @@
 ## 当前状态与资料
 
 - 默认简体中文沟通，文本使用 UTF-8 无 BOM；代码标识符使用英文。
-- 当前为 Windows x64 首版功能迭代与验收阶段，连接管理、SSH、多标签终端、SFTP、设置和配置迁移已实现。重启冷启动及全新 Windows 环境验收暂缓，不视为首版全部验收完成；不主动重启电脑。
-- 按需读取 [产品规格与计划](docs/specs/20261116-sshub-v1/plan.md)、[任务地图](docs/specs/20261116-sshub-v1/map.md)、[架构说明](docs/architecture.md) 和 [剩余验收](docs/verification/remaining-acceptance.md)。旧规格与当前交互存在差异时，以用户最新确认及对应任务记录为准。
+- Windows x64 首版候选包已按调整后的范围完成验收。重启后的首次冷启动及全新 Windows x64 环境运行不在本次验收范围内，均未实测；不主动重启电脑。
+- 按需读取 [产品规格与计划](docs/specs/20261116-sshub-v1/plan.md)、[任务地图](docs/specs/20261116-sshub-v1/map.md)、[架构说明](docs/architecture.md) 和 [人工验证与可选复测](docs/verification/remaining-acceptance.md)。旧规格与当前交互存在差异时，以用户最新确认及对应任务记录为准。
 - 任务和规格使用本地 Markdown，保存在 `docs/specs/`，遵循 [任务跟踪约定](docs/agents/issue-tracker.md)。领域术语使用根目录 `GLOSSARY.md`，架构决策位于 `docs/adr/`，遵循 [领域文档约定](docs/agents/domain.md)。
 
 ## 技术与结构

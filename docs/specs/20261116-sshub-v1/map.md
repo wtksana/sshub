@@ -39,7 +39,7 @@
 
 - 后续[Linux 服务器专项](../../verification/20261116-linux-openssh.md)通过官方 Alpine 镜像及便携 QEMU snapshot，补齐 OpenSSH 10.2p1、Unix chmod／stat、中文 SFTP 与真实 BusyBox top 显示及退出恢复；测试环境已清理。
 
-- [便携复测脚本](../../verification/20261116-portable-runtime.md)随新候选 ZIP 分发，Windows PowerShell 5.1 实测通过；[剩余验收步骤](../../verification/remaining-acceptance.md)保留各项复测操作，当前只剩重启冷启动及干净 Windows 环境。
+- [便携复测脚本](../../verification/20261116-portable-runtime.md)随新候选 ZIP 分发，Windows PowerShell 5.1 实测通过；[剩余验收步骤](../../verification/remaining-acceptance.md)保留各项复测操作，重启冷启动与全新 Windows 环境步骤仅供可选复测。
 
 - [资源管理器原生拖入](../../verification/20261116-native-drop.md)已由用户实际执行并确认完成：两个任务成功，中文文件、嵌套文件哈希一致，空目录保留；临时应用／服务器及本次文件夹窗口已清理。
 
@@ -51,13 +51,17 @@
 
 - 已完成[14：连接标签与分组操作](issues/14-connection-actions.md)：移除工作区入口及文案、复制时隔离认证、新建默认密码、可输入的分组选择框与右键分组、“删除凭据”统一文案。desktop/library 测试及静态检查、连接列表 UI、真实 SSH 与设置迁移回归通过。
 
+- 已完成[11：外观与面板体验](issues/11-appearance-panels.md#answer)：隔离回环 SFTP 实际上传，活动任务在顶部，已结束任务由新到旧，上传内容哈希一致。
+
+- 已完成[09：性能与首版发行](issues/09-performance-release.md#answer)：Windows x64 候选 ZIP 从干净提交打包，开发机隔离运行及替换验证通过。按用户确认，重启后的首次冷启动和全新 Windows x64 环境不纳入本次验收，两项均未实测。
+
 ## Fog
 
-- P6 原生集成专项补齐跨服务器上传／关闭来源终端、Windows 剪贴板中文空格往返及系统主题实时切换，见[验证记录](../../verification/20261116-native-integration.md)；系统拖放后由用户实际执行并补齐；重启冷启动与全新无工具链机器仍待补。
+- P6 原生集成专项补齐跨服务器上传／关闭来源终端、Windows 剪贴板中文空格往返及系统主题实时切换，见[验证记录](../../verification/20261116-native-integration.md)；系统拖放后由用户实际执行并补齐。
 
 - 后续已补齐[真实 Windows OpenSSH／Vim](../../verification/20261116-openssh.md) 的指纹核对、私钥认证、SFTP 操作与中文编辑保存／退出恢复；后续 Linux OpenSSH／Unix 权限／BusyBox top 已通过独立 Alpine 虚拟机补齐；系统 Agent 已在授权后通过实际服务补齐，见[专项](../../verification/20261116-system-agent.md)，临时密钥和服务状态已恢复。
 
-- P6 已完成正式十分钟负载、资源收敛、ZIP 及隔离升级验证，结果见[性能报告](../../performance/20261116-product.md)。单终端／八终端内存目标通过；首版整体验收仍进行中，缺失证据见[逐项验收](acceptance.md)和[09 任务进展](issues/09-performance-release.md)。
+- P6 已完成正式十分钟负载、资源收敛、ZIP 及隔离升级验证，结果见[性能报告](../../performance/20261116-product.md)。单终端／八终端内存目标通过；历史采样不代表当前候选包复测。
 
 - 全部主分支已逐项确认，参见 [规格](spec.md) 和 [实施计划](plan.md)。
 - 产品决策已收敛。具体实现与验证按阶段推进，不将性能目标当作测量结果。

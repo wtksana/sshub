@@ -1,4 +1,4 @@
-Status: claimed
+Status: resolved
 Type: task
 Blocked by: 01, 03, 04, 07, 08
 
@@ -45,3 +45,12 @@ Go 全仓 test／vet 已通过；新增目标绑定测试后仅补该用例及 d
 用户已授权临时启用系统 Agent，随后完成[真实服务专项](../../../verification/20261116-system-agent.md)：系统 OpenSSH 9.5p2、默认命名管道、临时 Ed25519 签名认证、主机指纹核对、SFTP 中文列表和终端回显通过。原身份集合为空，添加后只移除本次密钥并确认恢复；外层 finally 将服务恢复为原 Disabled／Stopped。首次生成测试私钥继承 ACL 被 OpenSSH 拒绝，已仅对该临时文件修正 ACL 后完整通过；未修改产品。剩余系统拖放、重启冷启动与干净 Windows 环境，P6 保持 claimed。
 
 补齐[资源管理器原生拖入](../../../verification/20261116-native-drop.md)：用户执行文件与文件夹混合拖入并确认完成，两个队列任务成功；中文文件与嵌套文件逐一 SHA256 一致，空目录保留。agent 核对完成后的界面和内容，未将脚本复制当作手势。测试应用／fixture 正常退出，本次文件夹窗口已关闭；只更新验收证据并检查 diff。剩余重启后的首次冷启动、全新 Windows 客户端环境，P6 保持 claimed。
+
+## Answer
+
+2026-11-20：按用户确认，重启后的首次冷启动和全新 Windows x64 环境运行不纳入本次验收，均未实测，不以缓存启动或 PATH 隔离替代。P6 按调整后的范围关闭。
+
+- 候选 ZIP：`build/releases/20261120-105100/SSHub-0.1.0-windows-amd64.zip`，SHA-256 `b1eb0c2ec83d64224eb938ae53bced4c7fa43f934b79c6f32323a66cf4a1389a`。
+- 构建来自干净提交 `104a051f9234075a5c2d2a958743f03f55faa4aa`，包元数据与 EXE 的 Go VCS 信息一致；EXE SHA-256 为 `c4cb864d3d7535839257c52f79fe632769f3521bd97acf260f2b738d3a135dfb`。MyGo 构建生成的临时 `.syso` 已加入忽略规则，避免将生成物误记为源码变更。
+- `verify-release.ps1` 通过：ZIP／包内校验和、隔离 PATH 与临时 APPDATA 下的旧包、候选包与更换目录三次启动退出，以及配置、信任和布局保留。证据：`artifacts/release-package/20261120-105128/summary.json`。
+- 原生标签下全仓 Go test／vet 通过，[文件面板队列复查](11-appearance-panels.md#answer)通过。未重采正式性能数据；已有性能报告仍对应其记录的构建。
