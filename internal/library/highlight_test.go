@@ -18,10 +18,11 @@ func highlightPreferences() Preferences {
 func TestHighlightPreferencesOwnSnapshotsAndMigration(t *testing.T) {
 	dir := t.TempDir()
 	s := openTestStore(t, dir)
-	if got := s.Preferences(); got.LogHighlight != nil || !reflect.DeepEqual(got.EffectiveLogHighlight(), DefaultLogHighlightPreferences()) {
-		t.Fatal("missing legacy preset defaults")
+	if got := s.Preferences(); got.LogHighlightDefault || got.LogHighlight != nil || !reflect.DeepEqual(got.EffectiveLogHighlight(), DefaultLogHighlightPreferences()) {
+		t.Fatal("unexpected legacy highlight defaults")
 	}
 	p := highlightPreferences()
+	p.LogHighlightDefault = true
 	for i := range p.LogHighlight.Builtins {
 		p.LogHighlight.Builtins[i].Enabled = false
 	}
@@ -42,7 +43,7 @@ func TestHighlightPreferencesOwnSnapshotsAndMigration(t *testing.T) {
 	s.Close()
 	s = openTestStore(t, dir)
 	if !reflect.DeepEqual(s.Preferences(), want) {
-		t.Fatal("all-disabled presets not restored")
+		t.Fatal("saved highlight preferences not restored")
 	}
 	data, err := s.Export()
 	if err != nil {

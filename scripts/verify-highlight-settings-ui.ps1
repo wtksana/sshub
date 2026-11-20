@@ -114,8 +114,9 @@ try {
     Menu 'settings'
     UI fill key=settings-highlight-error-light '#AA00AA' | Out-Null
     UI press key=settings-highlight-info-enabled | Out-Null
+    UI press key=settings-highlight-default | Out-Null
     UI press key=settings-cancel --settle | Out-Null
-    if ((Read-Config).preferences.log_highlight) { throw 'Canceled rules were persisted' }
+    if ((Read-Config).preferences.log_highlight -or (Read-Config).preferences.log_highlight_default) { throw 'Canceled highlight settings were persisted' }
     Send-Line $first 'CANCELLED INFO ERROR 2026/11/17 12:34:56'
     Menu 'settings'
     UI fill key=settings-highlight-error-light 'invalid' | Out-Null
@@ -126,6 +127,7 @@ try {
     UI fill key=settings-highlight-date-light '#AA5500' | Out-Null
     UI fill key=settings-highlight-date-dark '#FFAA00' | Out-Null
     UI press key=settings-highlight-info-enabled | Out-Null
+    UI press key=settings-highlight-default | Out-Null
     # Verify the reused native color well can be opened by keyboard.
     UI act key=settings-highlight-error-light-picker scrollIntoView --settle | Out-Null
     UI focus key=settings-highlight-error-light-picker | Out-Null
@@ -139,13 +141,18 @@ try {
     UI fill key=settings-highlight-error-light '#AA00AA' | Out-Null
     UI press key=settings-save --settle | Out-Null
     Wait-Text '设置已保存'
-    if ((Preset 'error').light_color -ne '#AA00AA' -or (Preset 'info').enabled) { throw 'Saved presets differ' }
+    if ((Preset 'error').light_color -ne '#AA00AA' -or (Preset 'info').enabled -or !(Read-Config).preferences.log_highlight_default) { throw 'Saved highlight settings differ' }
     Send-Line $first 'SAVED INFO ERROR 2026-11-17T12:34:56.123Z'
     UI screenshot (Join-Path $directory 'saved-and-old-history.png') | Out-Null
     Assert-Highlight $first $true
     Assert-Highlight $second $false
     Send-Line $second 'DISABLED INFO ERROR 2026-11-17T12:34:56Z'
     UI screenshot (Join-Path $directory 'disabled-session.png') | Out-Null
+    UI press key=disconnect-session --settle | Out-Null
+    Wait-Text '规则专项 · 已断开'
+    UI press key=connect-pending --settle | Out-Null
+    Wait-Text '规则专项 · 已连接'
+    Assert-Highlight $second $true
     Menu 'settings'
     UI press key=theme-dark | Out-Null
     UI press key=settings-save --settle | Out-Null
@@ -205,6 +212,8 @@ try {
     UI act key=settings-highlight-error-light scrollIntoView --settle | Out-Null
     if (!(Snapshot).Contains('#AA00AA')) { throw 'Rules not restored' }
     UI press key=settings-cancel --settle | Out-Null
+    $newSession = Open-Session
+    Assert-Highlight $newSession $true
     Menu 'settings'
     UI fill key=settings-ui-size '20' | Out-Null
     UI press key=settings-save --settle | Out-Null
@@ -222,7 +231,7 @@ try {
     UI press key=settings-cancel --settle | Out-Null
     if ((Preset 'error').light_color -ne '#AA00AA') { throw 'Narrow dialog canceled changes persisted' }
     Stop-App
-    @{result='passed';source='isolated local SSH fixture';sessions=2;rules=7;narrow_window='900x620, UI size 20';checks='presets, cancel, validation, save, theme, history, ANSI, search, copy, migration, external conflict, restart'} |
+    @{result='passed';source='isolated local SSH fixture';sessions=2;rules=7;narrow_window='900x620, UI size 20';checks='presets, cancel, validation, save, theme, history, ANSI, search, copy, migration, external conflict, default highlight on reconnect and restart'} |
         ConvertTo-Json | Set-Content -Encoding utf8NoBOM (Join-Path $directory 'result.json')
     Write-Host "Highlight settings UI checks passed: $directory"
 } catch {

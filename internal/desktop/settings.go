@@ -135,7 +135,7 @@ func (a *app) settingsView(c *ui.Context) {
 			ui.Divider(c)
 			ui.Text(c, "会话").Bold()
 			ui.Checkbox(c.Key("settings-skip-close-confirmation"), &e.preferences.SkipCloseConfirmation, "关闭终端会话时不再提示")
-			highlightSettingsView(c, e.preferences.LogHighlight)
+			highlightSettingsView(c, &e.preferences)
 		})
 		if e.err != "" {
 			ui.Text(c, e.err).TextColor(t.Danger).Wrap()

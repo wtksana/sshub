@@ -14,6 +14,7 @@ type Preferences struct {
 	UIFontSize            int                      `json:"ui_font_size,omitempty"`
 	ScrollbackMiB         int                      `json:"scrollback_mib,omitempty"`
 	SkipCloseConfirmation bool                     `json:"skip_close_confirmation,omitempty"`
+	LogHighlightDefault   bool                     `json:"log_highlight_default,omitempty"`
 	LogHighlight          *LogHighlightPreferences `json:"log_highlight,omitempty"`
 }
 

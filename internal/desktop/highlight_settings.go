@@ -91,10 +91,12 @@ func highlightColorEditor(c *ui.Context, key, label string, value *string) {
 	})
 }
 
-func highlightSettingsView(c *ui.Context, p *library.LogHighlightPreferences) {
+func highlightSettingsView(c *ui.Context, prefs *library.Preferences) {
+	p := prefs.LogHighlight
 	ui.Divider(c)
-	ui.Text(c, "日志高亮规则").Bold()
-	ui.Text(c, "右键开启当前终端的日志高亮；规则全局共用，仅影响新增输出，历史颜色保留。颜色格式：#RRGGBB。").FontSize(typeSize(c, -2)).TextColor(c.Theme().TextMuted).Wrap()
+	ui.Text(c, "日志高亮").Bold()
+	ui.Checkbox(c.Key("settings-highlight-default"), &prefs.LogHighlightDefault, "默认启用日志高亮")
+	ui.Text(c, "默认开关仅对新建或重新连接的终端生效；可在终端右键菜单中单独切换。规则全局共用，仅影响新增输出，历史颜色保留。颜色格式：#RRGGBB。").FontSize(typeSize(c, -2)).TextColor(c.Theme().TextMuted).Wrap()
 	ui.Text(c, "自定义规则按从上到下优先于预设。最多 32 条，每条匹配内容最多 1024 个 UTF-8 字节；过于复杂的表达式不能保存。输出过长或匹配过密时会提示并跳过部分高亮，原文完整保留。").FontSize(typeSize(c, -2)).TextColor(c.Theme().TextMuted).Wrap()
 	ui.Text(c, "正则使用 Go 语法，不支持回溯引用和前后查找；零宽匹配不着色。JSON 按普通文本匹配。").FontSize(typeSize(c, -2)).TextColor(c.Theme().TextMuted).Wrap()
 	for i := range p.Custom {

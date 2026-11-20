@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/crypto/ssh"
@@ -142,9 +143,10 @@ func (a *app) connect(tab *sessionTab) {
 	tab.cancel, tab.status, tab.err = cancel, "连接中", ""
 	tab.searchOpen, tab.searchApplied = false, ""
 	attempt := tab.attempt
-	fontSize := float32(a.preferences.FontSize)
-	fontFamily := a.preferences.FontFamily
-	scrollback := a.preferences.EffectiveScrollbackMiB() << 20
+	prefs := a.preferences
+	fontSize := float32(prefs.FontSize)
+	scrollback := prefs.EffectiveScrollbackMiB() << 20
+	dark := prefs.Theme == "dark" || prefs.LogHighlightDefault && prefs.Theme == "system" && a.win != nil && mygo.Theme.IsDark()
 	if _, saved := a.layout.Locate(tab.key); saved != nil {
 		fontSize = saved.FontSize
 	}
@@ -186,9 +188,12 @@ func (a *app) connect(tab *sessionTab) {
 		}
 		observed := a.observeShell(shell)
 		highlight := connection.NewHighlightStream(observed)
+		highlight.SetRules(compileHighlightPreferences(prefs))
+		highlight.SetDark(dark)
+		highlight.SetEnabled(prefs.LogHighlightDefault)
 		term, err := terminal.New(terminal.Options{
 			Theme: githubTerminalLight, DarkTheme: githubTerminalDark,
-			Conn: highlight, Font: terminal.Font{Family: fontFamily, Size: fontSize}, Scrollback: scrollback, ImageLimit: -1,
+			Conn: highlight, Font: terminal.Font{Family: prefs.FontFamily, Size: fontSize}, Scrollback: scrollback, ImageLimit: -1,
 			OnZoom: func(z terminal.Zoom) bool { a.zoom(tab, z.Steps, z.Reset); return true },
 			OnKey: func(mods ui.Modifiers, key ui.Key) bool {
 				if key == ui.KeyH && mods == ui.Ctrl|ui.Shift && tab.highlight != nil {
@@ -247,7 +252,9 @@ func (a *app) connect(tab *sessionTab) {
 			tab.term, tab.client, tab.status = term, client, "已连接"
 			tab.observed, _ = observed.(*observedShell)
 			tab.highlight, tab.highlightNotified = highlight, false
-			highlight.SetRules(compileHighlightPreferences(a.preferences))
+			if prefs.LogHighlight != a.preferences.LogHighlight {
+				highlight.SetRules(compileHighlightPreferences(a.preferences))
+			}
 			a.zoom(tab, 0, false)
 			select {
 			case <-term.Done():
