@@ -1,6 +1,6 @@
 # SSHub 0.1.0 候选版 · Windows x64
 
-当前仍在首版验收。中文输入法、真实 Windows／Linux OpenSSH 和缓存启动响应已实测；系统拖放、系统 Agent 服务、重启冷启动及干净 Windows 环境仍待补证据，具体以仓库验收记录为准。
+中文输入法、真实 Windows／Linux OpenSSH、缓存启动响应、系统拖放与 Windows OpenSSH Agent 已实测。重启后的首次冷启动和全新 Windows x64 环境运行未测试，不纳入本次候选版验收；具体以仓库验收记录为准。
 
 解压整个文件夹，双击 `SSHub.exe` 即可运行，无需安装 Go、Node 或 WebView2。`ghostty-vt.dll` 必须和 EXE 放在同一目录。当前实测 Windows 11 x64；其他平台尚未验收。
 
