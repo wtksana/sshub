@@ -103,6 +103,38 @@ func TestCommandHistoryIsLocalBoundedAndKeyedByProfileAndDestination(t *testing.
 	}
 }
 
+func TestDeleteCommandPersistsOnlyExactEntryForTarget(t *testing.T) {
+	dir := t.TempDir()
+	s := openTestStore(t, dir)
+	p, err := s.Upsert(profile("server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := p
+	other.Port++
+	for _, entry := range []struct {
+		profile Profile
+		text    string
+	}{{p, "echo x"}, {p, "echo xy"}, {other, "echo x"}} {
+		if err := s.RecordCommand(entry.profile, entry.text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DeleteCommand(p, "echo x"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s = openTestStore(t, dir)
+	if got := s.CommandHistory(p); !reflect.DeepEqual(got, []string{"echo xy"}) {
+		t.Fatalf("history after deletion: %q", got)
+	}
+	if got := s.CommandHistory(other); !reflect.DeepEqual(got, []string{"echo x"}) {
+		t.Fatalf("deletion affected a different target: %q", got)
+	}
+}
+
 func TestImportKeepsUnchangedProfileHistoryAndClearsReplacedHistory(t *testing.T) {
 	s := openTestStore(t, t.TempDir())
 	check := func(err error) {

@@ -160,10 +160,25 @@ try {
     UI click "key=command-text-$id" --settle | Out-Null
     Invoke-RawUI key Down Enter --settle | Out-Null
     if ((Snapshot) -notmatch ('value="' + [regex]::Escape($command) + '".*key=command-text-')) { throw 'Enter did not fill the selected history suggestion' }
+    UI fill "key=command-text-$id" 'draft' --settle | Out-Null
     UI click key=history-row-0 --button right --settle | Out-Null
-    Invoke-RawUI press 'key={history-review}' --settle | Out-Null
-    if ((Snapshot) -match 'key=command-send') { throw 'History replay opened confirmation instead of only filling the draft' }
-    if ((Read-ShellInput) -cne ($before + $command + "`r")) { throw 'History suggestion or replay sent terminal input' }
+    Invoke-RawUI press 'key={history-to-command-bar}' --settle | Out-Null
+    if ((Snapshot) -notmatch ('value="' + [regex]::Escape($command) + '".*key=command-text-')) { throw 'History did not fill the draft' }
+    if ((Read-ShellInput) -cne ($before + $command + "`r")) { throw 'History suggestion or fill sent terminal input' }
+    UI fill "key=command-text-$id" 'draft' --settle | Out-Null
+    UI click key=history-row-0 --button right --settle | Out-Null
+    Invoke-RawUI press 'key={history-send}' --settle | Out-Null
+    if ((Snapshot) -notmatch ('value="' + [regex]::Escape($command) + '".*key=command-preview')) { throw 'History send did not preview the selected entry' }
+    if ((Read-ShellInput) -cne ($before + $command + "`r")) { throw 'History sent before confirmation' }
+    UI press key=command-cancel --settle | Out-Null
+    if ((Read-ShellInput) -cne ($before + $command + "`r")) { throw 'Cancelled history send reached the terminal' }
+    UI click key=history-row-0 --button right --settle | Out-Null
+    Invoke-RawUI press 'key={history-send}' --settle | Out-Null
+    UI press key=command-empty-prompt --settle | Out-Null
+    UI press key=command-send --settle | Out-Null
+    $before += $command + "`r"
+    Assert-ShellInput ($before + $command + "`r")
+    if ((Snapshot) -notmatch 'value="draft".*key=command-text-') { throw 'Confirmed history send changed the draft' }
     $optOut = 'echo OPT_OUT_MARKER'
     UI press "key=command-skip-history-$id" --settle | Out-Null
     UI fill "key=command-text-$id" $optOut --settle | Out-Null
@@ -187,10 +202,35 @@ try {
     Assert-ShellInput ($expected + $direct + "`r")
     Wait-Text '2 / 200'
     if ((Snapshot) -match 'key=command-confirm(?=\s|$)|OPT_OUT_MARKER.*key=history-row-') { throw 'Direct submit opened a dialog or opt-out input was recorded' }
+    UI fill "key=command-text-$id" 'draft' --settle | Out-Null
+    $expected += $direct + "`r"
+    UI press "key=command-skip-history-$id" --settle | Out-Null
+    UI click key=history-row-1 --button right --settle | Out-Null
+    Invoke-RawUI press 'key={history-send}' --settle | Out-Null
+    $expected += $command + "`r"
+    Assert-ShellInput $expected
+    if ((Snapshot) -notmatch 'DIRECT_HISTORY_MARKER.*key=history-row-0') { throw 'Opted-out history replay reordered the list' }
+    UI press "key=command-skip-history-$id" --settle | Out-Null
+    UI click key=history-row-1 --button right --settle | Out-Null
+    Invoke-RawUI press 'key={history-send}' --settle | Out-Null
+    Assert-ShellInput ($expected + $command + "`r")
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while ((Snapshot) -notmatch 'HISTORY_MARKER 中文.*key=history-row-0' -and $timer.Elapsed.TotalSeconds -lt 3) { Start-Sleep -Milliseconds 50 }
+    if ((Snapshot) -notmatch 'HISTORY_MARKER 中文.*key=history-row-0') { throw 'History replay did not move the selected command to the top' }
+    if ((Snapshot) -notmatch 'value="draft".*key=command-text-') { throw 'Direct history send changed the draft' }
+    UI fill "key=command-text-$id" 'echo DIRECT' --settle | Out-Null
+    UI click "key=command-text-$id" --settle | Out-Null
+    UI wait "key=command-suggestion-$id" --settle | Out-Null
+    UI click key=history-row-1 --button right --settle | Out-Null
+    Invoke-RawUI press 'key={history-delete}' --settle | Out-Null
+    Wait-Text '1 / 200'
+    if ((Snapshot) -match 'DIRECT_HISTORY_MARKER.*key=history-row-') { throw 'Deleted command remained in history' }
+    UI click "key=command-text-$id" --settle | Out-Null
+    if ((Snapshot) -match 'key=command-suggestion-') { throw 'Deleted command remained in suggestions' }
     UI press "key=command-close-$id" --settle | Out-Null
     Open-Session 'alpha' '开发服务器' 'SESSION_ALPHA_TWO'
-    Wait-Text '2 / 200'
-    if ((Snapshot) -notmatch 'DIRECT_HISTORY_MARKER.*key=history-row-0') { throw 'Sibling session did not share history' }
+    Wait-Text '1 / 200'
+    if ((Snapshot) -notmatch 'HISTORY_MARKER.*key=history-row-0') { throw 'Sibling session did not share updated history' }
     UI press key=history-clear --settle | Out-Null
     Press-Label '清空历史'
     Wait-Text '0 / 200'

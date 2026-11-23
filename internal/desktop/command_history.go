@@ -61,8 +61,8 @@ func (a *app) historyView(c *ui.Context, tab *sessionTab) {
 			ui.Text(c, "配置已删除，当前终端不再记录历史。").Wrap().TextColor(t.TextMuted)
 			return
 		}
-		ui.Text(c, fmt.Sprintf("%d / %d · 仅记录从命令栏发送的内容", len(commands), library.CommandHistoryLimit)).Wrap().FontSize(typeSize(c, -2)).TextColor(t.TextMuted)
-		ui.List(c.Key(fmt.Sprintf("command-history-list-%d", tab.key)), nil, len(commands)).Rows(func(row ui.ListRow) {
+		ui.Text(c, fmt.Sprintf("%d / %d · 不记录终端正文输入", len(commands), library.CommandHistoryLimit)).Wrap().FontSize(typeSize(c, -2)).TextColor(t.TextMuted)
+		ui.List(c.Key(fmt.Sprintf("command-history-list-%d", tab.key)), nil, len(commands)).ItemKey(func(i int) any { return commands[i] }).Rows(func(row ui.ListRow) {
 			text := commands[row.Index]
 			r := ui.Box(row.Context.Key(fmt.Sprintf("history-row-%d", row.Index))).Focusable().FillWidth().MinWidth(0).Padding(4, 3).Label(text).Tooltip(text)
 			if r.Hovered() {
@@ -70,9 +70,16 @@ func (a *app) historyView(c *ui.Context, tab *sessionTab) {
 			}
 			r.Children(func() { ui.Text(row.Context, text).SingleLine() })
 			r.ContextMenu(func(m *ui.Menu) {
-				if m.Item("执行…").ID("history-review").Chosen() {
+				if m.Item("发送到命令栏").ID("history-to-command-bar").Chosen() {
 					a.openCommandBar(tab)
 					tab.command.text = text
+				}
+				if m.Item("发送到终端").ID("history-send").Chosen() {
+					a.submitCommand(tab, text, false)
+				}
+				m.Separator()
+				if m.Item("删除").ID("history-delete").Danger().Disabled(a.historyDone != nil).Chosen() {
+					a.saveCommandHistory(func() error { return a.store.DeleteCommand(p, text) }, "未能删除本机历史：")
 				}
 			})
 		}).Grow(1).FillWidth()

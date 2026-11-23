@@ -16,11 +16,11 @@ type commandBar struct {
 }
 
 type commandConfirmation struct {
-	tab                      *sessionTab
-	term                     *terminal.Terminal
-	attempt, pane            int
-	text                     string
-	emptyPrompt, skipHistory bool
+	tab                                  *sessionTab
+	term                                 *terminal.Terminal
+	attempt, pane                        int
+	text                                 string
+	emptyPrompt, skipHistory, clearDraft bool
 }
 
 func (tab *sessionTab) online() bool {
@@ -52,10 +52,10 @@ func (a *app) commandTargetValid(p *commandConfirmation) bool {
 	return a.activeTab() == p.tab && a.layout.ActivePane == p.pane && p.tab.attempt == p.attempt && p.tab.term == p.term && p.tab.online()
 }
 
-func (a *app) submitCommand(tab *sessionTab, text string) bool {
+func (a *app) submitCommand(tab *sessionTab, text string, clearDraft bool) bool {
 	p := &commandConfirmation{
 		tab: tab, term: tab.term, attempt: tab.attempt, pane: a.layout.ActivePane,
-		text: text, skipHistory: tab.command.skipHistory,
+		text: text, skipHistory: tab.command.skipHistory, clearDraft: clearDraft,
 	}
 	if !tab.command.confirm {
 		return a.sendTerminalCommand(p)
@@ -78,7 +78,9 @@ func (a *app) sendTerminalCommand(p *commandConfirmation) bool {
 	}
 	// Send queues input to the existing PTY; it does not report execution.
 	p.term.Send([]byte(p.text + "\r"))
-	p.tab.command.text = ""
+	if p.clearDraft {
+		p.tab.command.text = ""
+	}
 	a.terminalFocus = p.tab.key
 	if record {
 		a.saveCommandHistory(func() error { return a.store.RecordCommand(profile, p.text) }, "命令已提交发送，但本机历史未保存：")
@@ -160,7 +162,7 @@ func (a *app) commandBarView(c *ui.Context, tab *sessionTab) {
 		}
 		input.OnTextKey(func(k ui.TextKey) bool {
 			if k.Key == ui.KeyEnter && k.Mods == ui.Alt {
-				if a.submitCommand(tab, k.Text()) {
+				if a.submitCommand(tab, k.Text(), true) {
 					k.SetText("")
 				}
 				return true
@@ -202,7 +204,7 @@ func (a *app) commandBarView(c *ui.Context, tab *sessionTab) {
 		}
 		err := library.ValidateCommand(b.text)
 		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
-			ui.Button(key("submit"), "").Label("发送 Alt+回车").Disabled(err != nil || !tab.online()).OnClick(func() { a.submitCommand(tab, b.text) }).Children(func() {
+			ui.Button(key("submit"), "").Label("发送 Alt+回车").Disabled(err != nil || !tab.online()).OnClick(func() { a.submitCommand(tab, b.text, true) }).Children(func() {
 				ui.Text(c, "发送").Bold().SingleLine()
 				ui.Text(c, "Alt+回车").FontSize(typeSize(c, -2)).TextColor(t.TextMuted).SingleLine()
 			})

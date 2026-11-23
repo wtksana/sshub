@@ -72,6 +72,24 @@ func (s *Store) ClearCommandHistory(p Profile) error {
 	})
 }
 
+func (s *Store) DeleteCommand(p Profile, text string) error {
+	return s.updateCommandHistory(p, func(h commandHistory) commandHistory {
+		target := p.CommandTarget()
+		commands := h.Targets[target]
+		i := slices.Index(commands, text)
+		if i < 0 {
+			return h
+		}
+		h.Targets = maps.Clone(h.Targets)
+		if len(commands) == 1 {
+			delete(h.Targets, target)
+		} else {
+			h.Targets[target] = slices.Delete(slices.Clone(commands), i, i+1)
+		}
+		return h
+	})
+}
+
 func (s *Store) RecordCommand(p Profile, text string) error {
 	if err := ValidateCommand(text); err != nil {
 		return err

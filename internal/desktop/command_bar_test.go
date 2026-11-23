@@ -16,13 +16,13 @@ func TestCommandConfirmationBindsPaneAndSession(t *testing.T) {
 	two := &sessionTab{key: key}
 	a.tabs = []*sessionTab{one, two}
 	a.layout.Activate(one.key)
-	a.submitCommand(one, "echo one")
+	a.submitCommand(one, "echo one", false)
 	if a.sendCommand == nil || !a.commandTargetValid(a.sendCommand) {
 		t.Fatal("active terminal cannot be confirmed")
 	}
 	old := a.sendCommand
 	one.command.skipHistory = false
-	if old.text != "echo one" || !old.skipHistory {
+	if old.text != "echo one" || !old.skipHistory || old.clearDraft {
 		t.Fatal("confirmation did not capture text and history choice at submission")
 	}
 	a.layout.Activate(two.key)
@@ -35,7 +35,7 @@ func TestCommandConfirmationBindsPaneAndSession(t *testing.T) {
 	if a.commandTargetValid(old) {
 		t.Fatal("old handshake generation remained valid")
 	}
-	a.submitCommand(one, "echo one")
+	a.submitCommand(one, "echo one", false)
 	if err := a.layout.Split("horizontal"); err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestCommandConfirmationBindsPaneAndSession(t *testing.T) {
 		t.Fatal("switching to empty pane preserved old confirmation")
 	}
 	a.layout.Activate(one.key)
-	a.submitCommand(one, "echo one\necho two")
+	a.submitCommand(one, "echo one\necho two", true)
 	if a.sendCommand != nil {
 		t.Fatal("multiline command opened a send confirmation")
 	}
