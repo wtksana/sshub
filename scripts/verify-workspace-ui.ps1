@@ -32,7 +32,7 @@ try {
         $start = [Diagnostics.ProcessStartInfo]::new()
         $start.FileName = Join-Path $root 'build/tools/ssh-fixture.exe'
         $start.UseShellExecute = $false; $start.CreateNoWindow = $true; $start.RedirectStandardInput = $true
-        $start.ArgumentList.Add('-dir'); $start.ArgumentList.Add($fixtureDir)
+        $start.ArgumentList.Add('-dir'); $start.ArgumentList.Add($fixtureDir); $start.ArgumentList.Add('-record-shell-input')
         $server = [Diagnostics.Process]::Start($start); $servers.Add($server)
         $timer = [Diagnostics.Stopwatch]::StartNew()
         $path = Join-Path $fixtureDir 'server.json'
@@ -102,9 +102,102 @@ try {
     Start-App
     UI press key=toggle-files --settle | Out-Null
     Open-Session 'alpha' '开发服务器' 'SESSION_ALPHA_ONE'
+    $id = $tabs[0].id
+    $inputPath = Join-Path $directory 'server-a/shell-input.bin'
+    function Read-ShellInput {
+        $reader = [IO.StreamReader]::new([IO.File]::Open($inputPath, 'Open', 'Read', 'ReadWrite'))
+        try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+    }
+    function Assert-ShellInput([string]$expected) {
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        while ((Read-ShellInput).Length -lt $expected.Length -and $timer.Elapsed.TotalSeconds -lt 3) { Start-Sleep -Milliseconds 50 }
+        if ((Read-ShellInput) -cne $expected) { throw 'SSH fixture received different bytes than expected' }
+    }
+    $before = "SESSION_ALPHA_ONE`r"
+    Assert-ShellInput $before
+    Invoke-RawUI key Ctrl+Shift+F --settle | Out-Null
+    Invoke-RawUI key Ctrl+Shift+F --settle | Out-Null
+    UI fill "key=terminal-query-$id" 'SSH' --settle | Out-Null
+    Wait-Text '1 / 2 处匹配'
+    Invoke-RawUI key Enter --settle | Out-Null
+    Wait-Text '2 / 2 处匹配'
+    Invoke-RawUI key Shift+Enter --settle | Out-Null
+    Wait-Text '1 / 2 处匹配'
+    Invoke-RawUI key Escape --settle | Out-Null
+    if ((Snapshot) -match 'key=terminal-query-') { throw 'Escape did not close search' }
+    # The fixture echoes CR literally; start a new line before sending the test commands.
+    Invoke-RawUI key Ctrl+J --settle | Out-Null
+    $before += "`n"
+    Wait-Text '0 / 200'
+    if ((Snapshot) -match 'key=history-toggle|清空…') { throw 'Old history controls are still visible' }
+    UI press key=terminal-command-bar --settle | Out-Null
+    UI fill "key=command-text-$id" "echo rejected`necho rejected" --settle | Out-Null
+    Wait-Text '只可发送可见单行文本'
+    UI click "key=command-text-$id" --settle | Out-Null
+    Invoke-RawUI key Alt+Enter --settle | Out-Null
+    if ((Snapshot) -match 'key=command-confirm(?=\s|$)') { throw 'Shortcut opened confirmation for a multiline draft' }
+    Invoke-RawUI key Ctrl+A --settle | Out-Null
+    UI click "key=command-text-$id" --button right --settle | Out-Null
+    Wait-Text '复制'
+    Wait-Text '全选'
+    UI screenshot (Join-Path $directory 'command-edit-menu.png') | Out-Null
+    Invoke-RawUI key Escape --settle | Out-Null
+    if ((Snapshot) -notmatch "key=command-submit-$id disabled") { throw 'Multiline command could be submitted' }
+    $command = 'echo HISTORY_MARKER 中文'
+    UI fill "key=command-text-$id" $command --settle | Out-Null
+    UI screenshot (Join-Path $directory 'command-bar.png') | Out-Null
+    UI click "key=command-text-$id" --settle | Out-Null
+    Invoke-RawUI key Alt+Enter --settle | Out-Null
+    UI press key=command-cancel --settle | Out-Null
+    if ((Read-ShellInput) -cne $before) { throw 'Local search, invalid draft or cancellation sent terminal input' }
+    UI press "key=command-submit-$id" --settle | Out-Null
+    if ((Snapshot) -notmatch 'key=command-send disabled') { throw 'Empty prompt was not required' }
+    UI press key=command-empty-prompt --settle | Out-Null
+    UI press key=command-send --settle | Out-Null
+    Wait-Text $command
+    Assert-ShellInput ($before + $command + "`r")
+    UI fill "key=command-text-$id" 'echo HIST' --settle | Out-Null
+    UI click "key=command-text-$id" --settle | Out-Null
+    Invoke-RawUI key Down Enter --settle | Out-Null
+    if ((Snapshot) -notmatch ('value="' + [regex]::Escape($command) + '".*key=command-text-')) { throw 'Enter did not fill the selected history suggestion' }
+    UI click key=history-row-0 --button right --settle | Out-Null
+    Invoke-RawUI press 'key={history-review}' --settle | Out-Null
+    if ((Snapshot) -match 'key=command-send') { throw 'History replay opened confirmation instead of only filling the draft' }
+    if ((Read-ShellInput) -cne ($before + $command + "`r")) { throw 'History suggestion or replay sent terminal input' }
+    $optOut = 'echo OPT_OUT_MARKER'
+    UI press "key=command-skip-history-$id" --settle | Out-Null
+    UI fill "key=command-text-$id" $optOut --settle | Out-Null
+    UI press "key=command-submit-$id" --settle | Out-Null
+    UI press key=command-empty-prompt --settle | Out-Null
+    UI press key=command-send --settle | Out-Null
+    $expected = $before + $command + "`r" + $optOut + "`r"
+    Assert-ShellInput $expected
+    UI press "key=command-confirm-send-$id" --settle | Out-Null
+    $directOptOut = 'echo DIRECT_OPT_OUT_MARKER'
+    UI fill "key=command-text-$id" $directOptOut --settle | Out-Null
+    UI click "key=command-text-$id" --settle | Out-Null
+    Invoke-RawUI key Alt+Enter --settle | Out-Null
+    $expected += $directOptOut + "`r"
+    Assert-ShellInput $expected
+    if ((Snapshot) -match 'key=command-confirm(?=\s|$)|OPT_OUT_MARKER.*key=history-row-') { throw 'Direct opt-out opened a dialog or opt-out input was recorded' }
+    UI press "key=command-skip-history-$id" --settle | Out-Null
+    $direct = 'echo DIRECT_HISTORY_MARKER'
+    UI fill "key=command-text-$id" $direct --settle | Out-Null
+    UI press "key=command-submit-$id" --settle | Out-Null
+    Assert-ShellInput ($expected + $direct + "`r")
+    Wait-Text '2 / 200'
+    if ((Snapshot) -match 'key=command-confirm(?=\s|$)|OPT_OUT_MARKER.*key=history-row-') { throw 'Direct submit opened a dialog or opt-out input was recorded' }
+    UI press "key=command-close-$id" --settle | Out-Null
     Open-Session 'alpha' '开发服务器' 'SESSION_ALPHA_TWO'
+    Wait-Text '2 / 200'
+    if ((Snapshot) -notmatch 'DIRECT_HISTORY_MARKER.*key=history-row-0') { throw 'Sibling session did not share history' }
+    UI press key=history-clear --settle | Out-Null
+    Press-Label '清空历史'
+    Wait-Text '0 / 200'
     UI press key=split-horizontal --settle | Out-Null
+    if ((Snapshot) -match 'key=command-history\b') { throw 'Empty active pane still showed a background session history' }
     Open-Session 'beta' '测试服务器' 'SESSION_BETA_ONE'
+    Wait-Text '0 / 200'
     Open-Session 'beta' '测试服务器' 'SESSION_BETA_TWO'
     UI press key=split-vertical --settle | Out-Null
     Open-Session 'alpha' '开发服务器' 'SESSION_ALPHA_THREE'
@@ -121,7 +214,7 @@ try {
         UI press "key=tab-$($tab.id)" --settle | Out-Null
         UI press key=terminal-search --settle | Out-Null
         UI fill "key=terminal-query-$($tab.id)" $tab.token --settle | Out-Null
-        Wait-Text '1 处匹配'
+        Wait-Text '1 / 1 处匹配'
         UI press "key=search-close-$($tab.id)" --settle | Out-Null
     }
     # Right-click a background tab: search must belong to that tab, not the current pane.
@@ -129,7 +222,7 @@ try {
     UI screenshot (Join-Path $directory 'tab-context-menu.png') | Out-Null
     Invoke-RawUI press 'key={terminal-search}' --settle | Out-Null
     UI fill "key=terminal-query-$($tabs[0].id)" $tabs[0].token --settle | Out-Null
-    Wait-Text '1 处匹配'
+    Wait-Text '1 / 1 处匹配'
     Assert-FileServer $tabs[0].name
     UI screenshot (Join-Path $directory 'tab-context-search.png') | Out-Null
     UI press "key=search-close-$($tabs[0].id)" --settle | Out-Null
@@ -155,7 +248,7 @@ try {
     $searchTab = $tabs[7]
     UI press key=terminal-search --settle | Out-Null
     UI fill "key=terminal-query-$($searchTab.id)" $searchTab.token --settle | Out-Null
-    Wait-Text '1 处匹配'
+    Wait-Text '1 / 1 处匹配'
     UI press "key=search-next-$($searchTab.id)" --settle | Out-Null
     UI press "key=search-previous-$($searchTab.id)" --settle | Out-Null
     UI press key=font-larger --settle | Out-Null
@@ -186,13 +279,21 @@ try {
     Assert-FileServer '开发服务器'
     UI press key=terminal-search --settle | Out-Null
     UI fill "key=terminal-query-$($tabs[1].id)" 'SESSION_ALPHA_TWO' --settle | Out-Null
-    Wait-Text '1 处匹配'
+    Wait-Text '1 / 1 处匹配'
     UI press "key=search-close-$($tabs[1].id)" --settle | Out-Null
+    $id = $tabs[1].id
+    $before = Read-ShellInput
+    UI press key=terminal-command-bar --settle | Out-Null
+    UI fill "key=command-text-$id" 'echo STALE_CONFIRMATION' --settle | Out-Null
+    UI press "key=command-submit-$id" --settle | Out-Null
+    UI press key=command-empty-prompt --settle | Out-Null
     $servers[0].StandardInput.WriteLine('disconnect')
     Wait-Text '开发服务器 · 已断开'
+    if ((Snapshot) -match 'key=command-send|key=command-history\b') { throw 'Disconnected active tab left a pending confirmation or history panel' }
+    if ((Read-ShellInput) -cne $before) { throw 'Pending confirmation sent on disconnect' }
     UI press key=terminal-search --settle | Out-Null
     UI fill "key=terminal-query-$($tabs[1].id)" 'SESSION_ALPHA_TWO' --settle | Out-Null
-    Wait-Text '1 处匹配'
+    Wait-Text '1 / 1 处匹配'
     UI press "key=search-close-$($tabs[1].id)" --settle | Out-Null
     UI screenshot (Join-Path $directory 'network-disconnected-output.png') | Out-Null
     UI press key=connect-pending --settle | Out-Null
@@ -201,11 +302,14 @@ try {
     UI press key=accept-connection-prompt --settle | Out-Null
     UI wait "key=terminal-$($tabs[1].id)" --timeout 8s --settle | Out-Null
     UI press key=terminal-search --settle | Out-Null
-    Wait-Text '0 处匹配'
+    Wait-Text '无匹配'
     UI fill "key=terminal-query-$($tabs[1].id)" 'local SSH fixture ready' --settle | Out-Null
-    Wait-Text '1 处匹配'
+    Wait-Text '1 / 1 处匹配'
     UI press "key=search-close-$($tabs[1].id)" --settle | Out-Null
     UI screenshot (Join-Path $directory 'after-close-and-merge.png') | Out-Null
+    $before = Read-ShellInput
+    UI key Tab Up Ctrl+R --settle | Out-Null
+    Assert-ShellInput ($before + "`t`e[A`u{12}")
     $splitters = [regex]::Matches((Snapshot), '(?m)^\s*(@e\d+) \[splitter\].*bounds=([\d.]+),([\d.]+),([\d.]+)x([\d.]+)')
     $divider = $splitters | Where-Object { [double]$_.Groups[2].Value -gt 300 -and [double]$_.Groups[4].Value -lt 3 -and [double]$_.Groups[5].Value -gt 150 } | Select-Object -First 1
     if (!$divider) { throw 'Pane divider missing' }

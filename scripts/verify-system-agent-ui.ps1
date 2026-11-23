@@ -109,7 +109,7 @@ try {
     UI key Enter --settle | Out-Null
     UI press key=terminal-search --settle | Out-Null
     UI fill "key=terminal-query-$tab" 'SSHUB_SYSTEM_AGENT_中文' --settle | Out-Null
-    Wait-Text '1 处匹配'
+    Wait-Text '1 / 1 处匹配'
     UI screenshot (Join-Path $directory 'system-agent.png') | Out-Null
     UI press key=window-close --settle | Out-Null
     Wait-Text '退出 SSHub？'

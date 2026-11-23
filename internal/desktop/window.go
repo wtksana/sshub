@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	_ "github.com/egoist/mygo/locales/zh-Hans"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,6 +25,7 @@ func Run(dir string) error {
 	a := newApp(dir)
 	a.diagnostics = openDiagnostics()
 	defer a.close()
+	mygo.App.SetLanguages("zh-Hans")
 	mygo.App.WhenReady(func() {
 		width, height := 1280, 800
 		if a.layout != nil && a.layout.WindowWidth != 0 && a.layout.WindowHeight != 0 {

@@ -184,7 +184,7 @@ func (a *app) migrationView(c *ui.Context) {
 			title = "导出配置"
 		}
 		ui.Text(c, title).FontSize(typeSize(c, 5)).Bold()
-		ui.Text(c, "包含连接、分组、收藏与偏好；不包含密码、口令、私钥内容、凭据引用、主机信任或标签布局。").FontSize(typeSize(c, -2)).TextColor(t.TextMuted).Wrap()
+		ui.Text(c, "包含连接、分组、收藏与偏好；不包含密码、口令、私钥内容、凭据引用、主机信任、标签布局或本机命令历史。").FontSize(typeSize(c, -2)).TextColor(t.TextMuted).Wrap()
 		ui.Row(c).Gap(8).FillWidth().Children(func() {
 			before := e.path
 			textInput(c.Key("migration-path"), &e.path).Label("配置文件路径").Placeholder("JSON 文件路径").Grow(1).Disabled(e.busy || e.plan != nil || e.confirmPath != "")
@@ -212,7 +212,7 @@ func (a *app) migrationView(c *ui.Context) {
 						options := []string{"新增", "跳过"}
 						if row.Conflict {
 							options = []string{"请选择", "跳过", "另存", "替换"}
-							ui.Text(c, "同组重名：替换仅更新配置，现有会话保留原配置").FontSize(typeSize(c, -2)).Wrap()
+							ui.Text(c, "同组重名：替换会删除旧配置的本机命令历史；现有会话保留原配置").FontSize(typeSize(c, -2)).Wrap()
 						}
 						ui.Row(c).Gap(8).FillWidth().Children(func() {
 							ui.Select(key("choice"), &e.choices[i], options).Width(135)

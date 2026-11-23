@@ -34,7 +34,7 @@ func (a *app) profileMenu(m *ui.Menu, p library.Profile) {
 		a.forgetCredentials(p)
 	}
 	m.Separator()
-	if m.Item("删除连接…").ID("delete-profile").Danger().Chosen() {
+	if m.Item("删除连接…").ID("delete-profile").Danger().Disabled(a.historyDone != nil).Chosen() {
 		a.deleteID, a.deleteName, a.deleting = p.ID, p.Name, true
 	}
 }
@@ -45,6 +45,7 @@ func (a *app) paneMenu(m *ui.Menu, pane *layout.Node, tab *sessionTab) {
 		if tab != nil {
 			a.layout.Activate(tab.key)
 		}
+		a.checkCommandConfirmation()
 	}
 	if tab != nil {
 		switch tab.status {
@@ -69,9 +70,12 @@ func (a *app) paneMenu(m *ui.Menu, pane *layout.Node, tab *sessionTab) {
 				a.connect(tab)
 			}
 		}
-		if m.Item("搜索终端").ID("terminal-search").Disabled(tab.term == nil).Chosen() {
+		if m.Item("搜索输出…").ID("terminal-search").Shortcut(ui.Ctrl|ui.Shift, ui.KeyF).Disabled(tab.term == nil).Chosen() {
 			activate()
-			a.toggleSearch()
+			a.openSearch(tab)
+		}
+		if m.Item("命令栏…").ID("terminal-command-bar").Disabled(!tab.online()).Chosen() {
+			a.openCommandBar(tab)
 		}
 		a.logHighlightMenu(m, tab)
 		m.Submenu("字号", func(m *ui.Menu) {

@@ -114,7 +114,7 @@ try {
         $searchKey = [regex]::Match((Snapshot), 'key=(terminal-query-\d+)').Groups[1].Value
         if (!$searchKey) { throw 'Terminal search missing' }
         UI fill "key=$searchKey" $command --settle | Out-Null
-        Wait-Text '1 处匹配'
+        Wait-Text '1 / 1 处匹配'
         $closeKey = $searchKey.Replace('terminal-query-', 'search-close-')
         UI press "key=$closeKey" --settle | Out-Null
     }

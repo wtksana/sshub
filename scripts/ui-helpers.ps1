@@ -38,7 +38,7 @@ function Invoke-ProductUI {
             Invoke-RawUI press key=app-menu --settle | Out-Null
         } elseif ($key -like 'scope-*') {
             Invoke-RawUI press key=connection-filter --settle | Out-Null
-        } elseif ($key -match '^(connect-pending|cancel-connect|disconnect-session|terminal-search|font-larger|font-smaller|font-reset|split-horizontal|split-vertical|move-tab|merge-pane|forget-credentials)$') {
+        } elseif ($key -match '^(connect-pending|cancel-connect|disconnect-session|terminal-search|terminal-command-bar|font-larger|font-smaller|font-reset|split-horizontal|split-vertical|move-tab|merge-pane|forget-credentials)$') {
             Open-PaneMenu
             if ($key -like 'font-*') { Open-UISubmenu '字号' }
         } else {

@@ -76,7 +76,7 @@ try {
     function Search-Output([int]$tab, [string]$value, [switch]$KeepOpen) {
         UI press key=terminal-search --settle | Out-Null
         UI fill "key=terminal-query-$tab" $value --settle | Out-Null
-        Wait-Text '1 处匹配'
+        Wait-Text '1 / 1 处匹配'
         if (!$KeepOpen) { UI press "key=search-close-$tab" --settle | Out-Null }
     }
     function Send-Line([int]$tab, [string]$value) {

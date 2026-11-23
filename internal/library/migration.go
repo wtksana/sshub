@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -173,7 +174,8 @@ func (s *Store) CommitImport(plan *ImportPlan, decisions []ImportDecision, apply
 	if !bytes.Equal(plan.base, s.source) {
 		return ImportResult{}, errors.New("连接或偏好已变化，请重新预览后导入")
 	}
-	next := Document{Version: 1, Profiles: slices.Clone(s.doc.Profiles), Preferences: s.doc.Preferences}
+	next := s.doc
+	next.Profiles = slices.Clone(s.doc.Profiles)
 	ids, replaced := map[string]string{}, map[string]string{}
 	for i, p := range plan.profiles {
 		d := decisions[i]
@@ -199,6 +201,12 @@ func (s *Store) CommitImport(plan *ImportPlan, decisions []ImportDecision, apply
 		}
 	}
 	next.Profiles = slices.DeleteFunc(next.Profiles, func(p Profile) bool { return replaced[p.ID] != "" })
+	if len(replaced) != 0 {
+		next.CommandHistories = maps.Clone(next.CommandHistories)
+		for id := range replaced {
+			delete(next.CommandHistories, id)
+		}
+	}
 	count := 0
 	for i, original := range plan.profiles {
 		d := decisions[i]

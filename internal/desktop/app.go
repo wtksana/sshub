@@ -24,6 +24,10 @@ type app struct {
 	query, scope, group                  string
 	selected                             string
 	leftSize, contentPercent             float32
+	historySplit                         float32
+	historyDone                          chan struct{}
+	clearHistory                         *sessionTab
+	sendCommand                          *commandConfirmation
 	hideLeft, hideRight                  bool
 	editing, deleting                    bool
 	editGeneration                       int
@@ -68,7 +72,7 @@ type app struct {
 }
 
 func newApp(dir string) *app {
-	a := &app{dir: dir, preferences: library.DefaultPreferences(), leftSize: 260, contentPercent: 66, group: "全部分组", prompts: make(chan *connectionPrompt, 16), revealedTabs: map[int]int{}}
+	a := &app{dir: dir, preferences: library.DefaultPreferences(), leftSize: 260, contentPercent: 66, historySplit: 50, group: "全部分组", prompts: make(chan *connectionPrompt, 16), revealedTabs: map[int]int{}}
 	a.workCtx, a.workCancel = context.WithCancel(context.Background())
 	a.load()
 	a.transferQueue = make(chan *transferTask, 256)
@@ -123,6 +127,9 @@ func (a *app) close() {
 	case <-a.transferDone:
 	case <-time.After(3 * time.Second):
 	}
+	if a.historyDone != nil {
+		<-a.historyDone
+	}
 	if a.store != nil {
 		a.store.Close()
 	}
@@ -156,6 +163,7 @@ func (a *app) openTab(p library.Profile) *sessionTab {
 	tab := a.newTab(id, p)
 	a.setDefaultFontSize(id)
 	a.tabs = append(a.tabs, tab)
+	a.checkCommandConfirmation()
 	a.actionError = ""
 	return tab
 }

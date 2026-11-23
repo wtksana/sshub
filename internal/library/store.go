@@ -8,30 +8,34 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 const maxConfigBytes = 8 << 20
 
 type Document struct {
-	Version     int          `json:"version"`
-	Profiles    []Profile    `json:"profiles"`
-	Preferences *Preferences `json:"preferences,omitempty"`
+	Version          int                       `json:"version"`
+	Profiles         []Profile                 `json:"profiles"`
+	Preferences      *Preferences              `json:"preferences,omitempty"`
+	CommandHistories map[string]commandHistory `json:"command_histories,omitempty"`
 }
 
 // Store owns an OS-held lock until Close, including while the UI is idle.
 // The lock is released by the OS if the process crashes.
 type Store struct {
-	mu     sync.Mutex
-	path   string
-	lock   *os.File
-	doc    Document
-	source []byte
+	mu        sync.Mutex
+	path      string
+	lock      *os.File
+	doc       Document
+	source    []byte
+	histories atomic.Pointer[map[string]commandHistory]
 }
 
 func DefaultDir() (string, error) {
@@ -79,7 +83,13 @@ func Open(dir string) (*Store, error) {
 		s.Close()
 		return nil, fmt.Errorf("配置文件无效，原文件已保留：%w", err)
 	}
+	if err := validateCommandHistories(s.doc); err != nil {
+		s.Close()
+		return nil, fmt.Errorf("本机命令历史无效，原文件已保留：%w", err)
+	}
 	s.source = data
+	histories := s.doc.CommandHistories
+	s.histories.Store(&histories)
 	return s, nil
 }
 
@@ -151,7 +161,8 @@ func (s *Store) Upsert(p Profile) (Profile, error) {
 			return Profile{}, errors.New("该分组中已有同名连接，请更换名称")
 		}
 	}
-	next := Document{Version: 1, Profiles: slices.Clone(s.doc.Profiles), Preferences: s.doc.Preferences}
+	next := s.doc
+	next.Profiles = slices.Clone(s.doc.Profiles)
 	if p.ID == "" {
 		id := make([]byte, 16)
 		if _, err := rand.Read(id); err != nil {
@@ -183,14 +194,20 @@ func (s *Store) Delete(id string) error {
 	if slices.ContainsFunc(s.doc.Profiles, func(v Profile) bool { return v.JumpID == id }) {
 		return errors.New("该连接正在被其他连接用作跳板机，请先修改引用它的连接配置")
 	}
-	next := Document{Version: 1, Profiles: slices.Delete(slices.Clone(s.doc.Profiles), i, i+1), Preferences: s.doc.Preferences}
+	next := s.doc
+	next.Profiles = slices.Delete(slices.Clone(s.doc.Profiles), i, i+1)
+	if _, ok := next.CommandHistories[id]; ok {
+		next.CommandHistories = maps.Clone(next.CommandHistories)
+		delete(next.CommandHistories, id)
+	}
 	return s.save(next)
 }
 
 func (s *Store) MarkUsed(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	next := Document{Version: 1, Profiles: slices.Clone(s.doc.Profiles), Preferences: s.doc.Preferences}
+	next := s.doc
+	next.Profiles = slices.Clone(s.doc.Profiles)
 	i := slices.IndexFunc(next.Profiles, func(v Profile) bool { return v.ID == id })
 	if i < 0 {
 		return errors.New("连接配置已不存在")
@@ -237,6 +254,8 @@ func (s *Store) save(next Document) error {
 		return fmt.Errorf("替换配置，原文件已保留：%w", err)
 	}
 	s.doc, s.source = next, data
+	histories := next.CommandHistories
+	s.histories.Store(&histories)
 	return nil
 }
 

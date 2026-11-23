@@ -36,6 +36,7 @@ type sessionTab struct {
 	highlightNotified       bool
 	searchOpen, searchFocus bool
 	search, searchApplied   string
+	command                 commandBar
 }
 
 func (a *app) dispatch(fn func()) {
@@ -68,6 +69,7 @@ func busy(tab *sessionTab) bool { return tab.status == "连接中" || tab.status
 
 func (a *app) release(tab *sessionTab) {
 	tab.attempt++
+	a.checkCommandConfirmation()
 	if tab.files.cancel != nil {
 		tab.files.cancel()
 		tab.files.cancel = nil
@@ -141,7 +143,8 @@ func (a *app) connect(tab *sessionTab) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	tab.cancel, tab.status, tab.err = cancel, "连接中", ""
-	tab.searchOpen, tab.searchApplied = false, ""
+	tab.searchOpen, tab.searchFocus, tab.searchApplied = false, false, ""
+	tab.command = commandBar{confirm: true}
 	attempt := tab.attempt
 	prefs := a.preferences
 	fontSize := float32(prefs.FontSize)
@@ -194,7 +197,8 @@ func (a *app) connect(tab *sessionTab) {
 		term, err := terminal.New(terminal.Options{
 			Theme: githubTerminalLight, DarkTheme: githubTerminalDark,
 			Conn: highlight, Font: terminal.Font{Family: prefs.FontFamily, Size: fontSize}, Scrollback: scrollback, ImageLimit: -1,
-			OnZoom: func(z terminal.Zoom) bool { a.zoom(tab, z.Steps, z.Reset); return true },
+			Keybinds: []terminal.Keybind{{Mods: ui.Ctrl | ui.Shift, Key: ui.KeyEnd, Action: terminal.ActionScrollToBottom}},
+			OnZoom:   func(z terminal.Zoom) bool { a.zoom(tab, z.Steps, z.Reset); return true },
 			OnKey: func(mods ui.Modifiers, key ui.Key) bool {
 				if key == ui.KeyH && mods == ui.Ctrl|ui.Shift && tab.highlight != nil {
 					tab.highlight.SetEnabled(!tab.highlight.Enabled())

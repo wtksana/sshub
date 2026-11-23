@@ -33,7 +33,7 @@ try {
     function Search-Output([string]$value) {
         UI press key=terminal-search --settle | Out-Null
         UI fill "key=terminal-query-$tab" $value --settle | Out-Null
-        Wait-Text '1 处匹配'
+        Wait-Text '1 / 1 处匹配'
         UI press "key=search-close-$tab" --settle | Out-Null
     }
     function Entry-Menu([string]$name, [string]$key) {

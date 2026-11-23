@@ -80,7 +80,7 @@ try {
         UI press "key=tab-$tab" --settle | Out-Null
         UI press key=terminal-search --settle | Out-Null
         UI fill "key=terminal-query-$tab" $query --settle | Out-Null
-        if ((Snapshot) -notmatch '([1-9]\d*) 处匹配') { throw "Search did not preserve $query" }
+        if ((Snapshot) -notmatch '[1-9]\d* / [1-9]\d* 处匹配') { throw "Search did not preserve $query" }
         UI screenshot (Join-Path $directory "$name.png") | Out-Null
         UI press "key=search-close-$tab" --settle | Out-Null
     }

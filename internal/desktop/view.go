@@ -44,12 +44,13 @@ func (a *app) view(c *ui.Context) {
 		if a.hideLeft {
 			ui.Column(c).Grow(1).FillWidth().Children(main)
 		} else {
-			ui.Split(c.Key("library-divider"), &a.leftSize, func() { a.sidebar(c) }, main).SplitReset(260).Grow(1).FillWidth()
+			ui.Split(c.Key("library-divider"), &a.leftSize, func() { a.leftPanel(c) }, main).SplitReset(260).Grow(1).FillWidth()
 		}
 	})
 	if a.focusedTerminal != a.lastFocusedTerminal {
 		if a.focusedTerminal != 0 {
 			a.layout.Activate(a.focusedTerminal)
+			a.checkCommandConfirmation()
 			c.After(time.Millisecond)
 		}
 		a.lastFocusedTerminal = a.focusedTerminal
@@ -61,8 +62,12 @@ func (a *app) view(c *ui.Context) {
 		a.layoutActions = nil
 		for _, action := range actions {
 			action()
+			a.checkCommandConfirmation()
 		}
 		c.After(time.Millisecond)
+	}
+	if c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyF) {
+		a.openSearch(a.activeTab())
 	}
 	if c.Shortcut(ui.Ctrl, ui.KeyB) {
 		a.hideLeft = !a.hideLeft
@@ -80,15 +85,20 @@ func (a *app) view(c *ui.Context) {
 		a.fileDialogs(c)
 	}
 	a.promptView(c)
-	if ui.AlertDialog(c.Key("delete-confirm"), &a.deleting, "删除连接配置？", "将删除“"+a.deleteName+"”的已保存配置，已打开的连接标签不受影响。", "取消", "删除配置") == 1 {
-		if err := a.store.Delete(a.deleteID); err != nil {
-			a.actionError = err.Error()
-		} else {
+	a.commandDialog(c)
+	a.clearHistoryDialog(c)
+	if ui.AlertDialog(c.Key("delete-confirm"), &a.deleting, "删除连接配置？", "将删除“"+a.deleteName+"”的配置及其全部目标的本机命令历史；已打开的终端标签不会关闭。", "取消", "删除配置") == 1 {
+		id := a.deleteID
+		a.runHistoryWrite(func() error { return a.store.Delete(id) }, func(err error) {
+			if err != nil {
+				a.actionError = err.Error()
+				return
+			}
 			a.refresh()
-			if a.selected == a.deleteID {
+			if a.selected == id {
 				a.selected = ""
 			}
-		}
+		})
 	}
 	a.notifications(c)
 }

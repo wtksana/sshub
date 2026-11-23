@@ -130,6 +130,7 @@ func (a *app) retryTransfer(task *transferTask) {
 		tab = &sessionTab{key: id, profile: task.profile, jump: task.jump, status: "待连接"}
 		a.setDefaultFontSize(id)
 		a.tabs = append(a.tabs, tab)
+		a.checkCommandConfirmation()
 	}
 	if tab.client != nil {
 		a.enqueue(tab, task.request, &transferBatch{})

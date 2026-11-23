@@ -6,16 +6,18 @@ import (
 	"bufio"
 	"encoding/json"
 	"flag"
-	"golang.org/x/crypto/ssh/knownhosts"
 	"os"
 	"path/filepath"
-	"sshub/internal/testssh"
 	"time"
+
+	"golang.org/x/crypto/ssh/knownhosts"
+	"sshub/internal/testssh"
 )
 
 func main() {
 	dir := flag.String("dir", "", "isolated fixture directory")
 	delay := flag.Duration("sftp-delay", 0, "delay each fixture SFTP write for lifecycle checks")
+	recordInput := flag.Bool("record-shell-input", false, "capture bytes received by the isolated test shell")
 	flag.Parse()
 	if *dir == "" {
 		panic("missing fixture directory")
@@ -28,6 +30,14 @@ func main() {
 		panic(err)
 	}
 	defer s.Close()
+	if *recordInput {
+		input, err := os.Create(filepath.Join(*dir, "shell-input.bin"))
+		if err != nil {
+			panic(err)
+		}
+		defer input.Close()
+		s.ShellInput = input
+	}
 	s.WriteDelay = *delay
 	data, _ := json.Marshal(map[string]string{"address": s.Address(), "identity": s.Identity, "encrypted_identity": s.EncryptedIdentity, "known_host": knownhosts.Line([]string{s.Address()}, s.Host.PublicKey())})
 	if err := os.WriteFile(filepath.Join(*dir, "server.json"), data, 0600); err != nil {

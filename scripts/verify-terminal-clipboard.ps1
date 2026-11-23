@@ -19,7 +19,7 @@ try {
     Invoke-RawUI key Ctrl+Shift+V --settle | Out-Null
     Invoke-ProductUI press key=terminal-search --settle | Out-Null
     Invoke-RawUI fill "key=terminal-query-$tab" $token --settle | Out-Null
-    Invoke-RawUI wait --text '1 处匹配' --timeout 8s --settle | Out-Null
+    Invoke-RawUI wait --text '1 / 1 处匹配' --timeout 8s --settle | Out-Null
     Invoke-RawUI press "key=search-close-$tab" --settle | Out-Null
     Invoke-RawUI click "key=terminal-$tab" --settle | Out-Null
     Invoke-RawUI key Ctrl+Shift+A --settle | Out-Null

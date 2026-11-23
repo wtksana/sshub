@@ -33,6 +33,7 @@ type Server struct {
 	WriteLimit                  int64
 	LoadEnabled                 atomic.Bool
 	ShellCount                  atomic.Int64
+	ShellInput                  io.Writer
 	SFTPRequests                atomic.Uint64
 	SentBytes                   atomic.Uint64
 }
@@ -213,7 +214,11 @@ func (s *Server) channel(incoming ssh.NewChannel) {
 			go func() {
 				defer s.ShellCount.Add(-1)
 				io.WriteString(channel, "\r\nSSHub local SSH fixture ready\r\n")
-				io.Copy(channel, channel)
+				var input io.Reader = channel
+				if s.ShellInput != nil {
+					input = io.TeeReader(input, s.ShellInput)
+				}
+				io.Copy(channel, input)
 			}()
 			go s.stream(channel, done)
 		case "subsystem":

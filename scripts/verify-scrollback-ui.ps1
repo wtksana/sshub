@@ -77,7 +77,7 @@ public sealed class ScrollbackHandshakeProxy : IDisposable {
         UI press "key=tab-$tab" --settle | Out-Null
         UI press key=terminal-search --settle | Out-Null
         UI fill "key=terminal-query-$tab" 'SSHub local SSH fixture ready' --settle | Out-Null
-        Wait-Text "$count 处匹配"
+        if ($count -eq 0) { Wait-Text '无匹配' } else { Wait-Text "1 / $count 处匹配" }
         UI press "key=search-close-$tab" --settle | Out-Null
     }
     function Start-App {
@@ -157,6 +157,8 @@ public sealed class ScrollbackHandshakeProxy : IDisposable {
     Assert-History $pendingTab 0
     Assert-History $newTab 1
     UI screenshot (Join-Path $directory 'retained-8mib.png') | Out-Null
+    UI key Ctrl+Shift+End --settle | Out-Null
+    UI screenshot (Join-Path $directory 'retained-8mib-latest.png') | Out-Null
     UI press "key=tab-$oldTab" --settle | Out-Null
     UI press key=disconnect-session --settle | Out-Null
     UI press key=connect-pending --settle | Out-Null

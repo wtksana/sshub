@@ -35,6 +35,8 @@ func (a *app) showTerminalMenu(tab *sessionTab) {
 			{Label: "粘贴", Role: mygo.RolePaste, Accelerator: "Ctrl+Shift+V"},
 			{Label: "全选", Role: mygo.RoleSelectAll, Accelerator: "Ctrl+Shift+A"},
 			mygo.Separator(),
+			{Label: "搜索输出…", Accelerator: "Ctrl+Shift+F", Click: func(*mygo.MenuItem, *mygo.Window) { a.openSearch(tab) }},
+			{Label: "命令栏…", Disabled: !tab.online(), Click: func(*mygo.MenuItem, *mygo.Window) { a.openCommandBar(tab) }},
 			{Label: "清屏", Click: func(*mygo.MenuItem, *mygo.Window) { term.ClearScreen() }},
 			mygo.Separator(),
 			{ID: "log-highlighting", Label: "日志高亮", Type: mygo.MenuItemCheckbox, Accelerator: "Ctrl+Shift+H",

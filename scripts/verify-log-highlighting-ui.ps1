@@ -71,7 +71,7 @@ try {
         UI press key=terminal-search --settle | Out-Null
         UI fill "key=terminal-query-$tab" $query --settle | Out-Null
         $snapshot = Snapshot
-        if ($snapshot -notmatch '([1-9]\d*) 处匹配') { throw "Search did not preserve ${query}: $snapshot" }
+        if ($snapshot -notmatch '[1-9]\d* / [1-9]\d* 处匹配') { throw "Search did not preserve ${query}: $snapshot" }
         UI screenshot (Join-Path $directory ("search-$query.png")) | Out-Null
         UI press "key=search-close-$tab" --settle | Out-Null
     }
