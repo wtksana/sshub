@@ -167,6 +167,42 @@ func TestCancelPreservesDestinationAndRetryStartsFromZero(t *testing.T) {
 	check(t, filepath.Join(s.Root, "large.bin"), content)
 }
 
+func TestDownloadChangingLog(t *testing.T) {
+	s, c := fixture(t)
+	content := strings.Repeat("line\n", 100000)
+	for _, grow := range []bool{true, false} {
+		name := "truncated.log"
+		if grow {
+			name = "growing.log"
+		}
+		t.Run(name, func(t *testing.T) {
+			src := filepath.Join(s.Root, name)
+			dst := filepath.Join(t.TempDir(), name)
+			write(t, src, content)
+			want := int64(len(content))
+			changed := false
+			p, err := run(t, c, transfer.Request{Source: "/" + name, Destination: dst, Progress: func(p transfer.Progress) {
+				if changed || p.Bytes == 0 || p.Bytes >= int64(len(content)) {
+					return
+				}
+				changed = true
+				size := int64(len(content)) + 100
+				if !grow {
+					size = p.Bytes
+					want = size
+				}
+				if err := os.Truncate(src, size); err != nil {
+					t.Fatal(err)
+				}
+			}})
+			if !changed || err != nil || p.Files != 1 || p.Bytes != want || p.Total != want || p.CurrentTotal != want {
+				t.Fatalf("download: changed=%t want=%d progress=%+v err=%v", changed, want, p, err)
+			}
+			check(t, dst, content[:want])
+		})
+	}
+}
+
 func TestDownloadCancelCleansPartialAndPreservesOldFile(t *testing.T) {
 	s, c := fixture(t)
 	write(t, filepath.Join(s.Root, "file.bin"), strings.Repeat("a", 1024*1024))

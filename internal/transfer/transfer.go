@@ -243,13 +243,18 @@ func (r *runner) file(src, dst string, size int64, existing os.FileInfo) (err er
 			return err
 		}
 	}
+	var source io.Reader = input
+	if !r.request.Upload {
+		// Bound downloads so a continuously growing log can finish.
+		source = io.LimitReader(input, size)
+	}
 	buffer := make([]byte, 128*1024)
 	var copied int64
 	for {
 		if err = r.ctx.Err(); err != nil {
 			return err
 		}
-		n, readErr := input.Read(buffer)
+		n, readErr := source.Read(buffer)
 		if n > 0 {
 			written, writeErr := output.Write(buffer[:n])
 			copied += int64(written)
@@ -270,9 +275,12 @@ func (r *runner) file(src, dst string, size int64, existing os.FileInfo) (err er
 			return readErr
 		}
 	}
-	if copied != size {
+	if r.request.Upload && copied != size {
 		return errors.New("源文件大小在传输中发生变化，请重试")
 	}
+	// A log may have been truncated before the download reached its initial size.
+	r.progress.Total += copied - size
+	r.progress.CurrentTotal = copied
 	if err = output.Close(); err != nil {
 		return err
 	}
