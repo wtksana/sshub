@@ -52,10 +52,14 @@ func (a *app) applyFileEdit(e *fileEditor) {
 		}
 	}
 	a.fileEdit = nil
-	a.fileOperation(e.tab, func(ctx context.Context, f *connection.Files) error {
+	change := fileChange{target: e.target, tree: e.kind == "delete" || e.kind == "rename"}
+	if e.kind == "mkdir" {
+		change.target = path.Join(e.target, e.value)
+	}
+	a.fileOperation(e.tab, change, func(ctx context.Context, f *connection.Files) error {
 		switch e.kind {
 		case "mkdir":
-			return f.Mkdir(path.Join(e.target, e.value))
+			return f.Mkdir(change.target)
 		case "rename":
 			return f.Rename(e.target, path.Join(path.Dir(e.target), e.value))
 		case "delete":

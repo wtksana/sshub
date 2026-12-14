@@ -70,11 +70,7 @@ func busy(tab *sessionTab) bool { return tab.status == "连接中" || tab.status
 func (a *app) release(tab *sessionTab) {
 	tab.attempt++
 	a.checkCommandConfirmation()
-	if tab.files.cancel != nil {
-		tab.files.cancel()
-		tab.files.cancel = nil
-	}
-	tab.files = fileBrowser{generation: tab.files.generation + 1}
+	tab.files.reset()
 	if tab.cancel != nil {
 		tab.cancel()
 		tab.cancel = nil

@@ -30,6 +30,7 @@ type Server struct {
 	Sizes                       chan [2]uint32
 	Root                        string
 	WriteDelay                  time.Duration
+	ListDelay                   time.Duration
 	WriteLimit                  int64
 	LoadEnabled                 atomic.Bool
 	ShellCount                  atomic.Int64
@@ -234,7 +235,7 @@ func (s *Server) channel(incoming ssh.NewChannel) {
 				continue
 			}
 			req.Reply(true, nil)
-			h := &rootedFiles{root: root, delay: s.WriteDelay, limit: s.WriteLimit}
+			h := &rootedFiles{root: root, delay: s.WriteDelay, listDelay: s.ListDelay, limit: s.WriteLimit}
 			server := sftp.NewRequestServer(channel, sftp.Handlers{FileGet: h, FilePut: h, FileCmd: h, FileList: h})
 			go ssh.DiscardRequests(reqs)
 			server.Serve()

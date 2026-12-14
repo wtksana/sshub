@@ -15,42 +15,17 @@ import (
 	"sshub/internal/connection"
 )
 
-type fileBrowser struct {
-	path, input, err string
-	entries          []os.FileInfo
-	ordered          []os.FileInfo
-	sort             fileSort
-	loading          bool
-	tableWidth       float32
-	generation       int
-	cancel           context.CancelFunc
-}
-
-// Only the visible active session initializes its directory browser. Explicit
-// refresh remains available after an error; drawing must never cause retry loops.
-func (a *app) ensureFiles(tab *sessionTab) {
-	if !a.hideRight && tab != nil && tab.client != nil && tab.files.path == "" && !tab.files.loading && tab.files.err == "" {
-		a.browse(tab, "")
-	}
-}
-
-func (a *app) browse(tab *sessionTab, target string) {
-	if tab.client == nil || tab.transport == nil {
+func (a *app) browse(tab *sessionTab, read *directoryRead) {
+	if read == nil {
 		return
 	}
-	if tab.files.cancel != nil {
-		tab.files.cancel()
+	transport := tab.transport
+	if transport == nil || !transport.retain() {
+		tab.files.finish(read, "", nil, context.Canceled)
+		return
 	}
 	ctx, cancel := context.WithTimeout(a.workCtx, 20*time.Second)
-	tab.files.cancel, tab.files.loading, tab.files.err = cancel, true, ""
-	tab.files.generation++
-	generation, attempt := tab.files.generation, tab.attempt
-	transport := tab.transport
-	if !transport.retain() {
-		tab.files.loading = false
-		cancel()
-		return
-	}
+	tab.files.cancel = cancel
 	go func() {
 		defer transport.release()
 		defer cancel()
@@ -58,34 +33,24 @@ func (a *app) browse(tab *sessionTab, target string) {
 		var dir string
 		var entries []os.FileInfo
 		if err == nil {
-			dir, entries, err = files.Browse(ctx, target)
+			dir, entries, err = files.Browse(ctx, read.target)
 			files.Close()
 		}
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
 		a.dispatch(func() {
-			if tab.attempt != attempt || tab.files.generation != generation {
-				return
-			}
-			tab.files.loading = false
-			if err != nil {
-				tab.files.err = fmt.Sprintf("无法打开 %s：%v", target, err)
-				tab.files.input = tab.files.path
-				return
-			}
-			tab.files.path, tab.files.input, tab.files.entries = dir, dir, entries
-			tab.files.applySort()
+			tab.files.finish(read, dir, entries, err)
 		})
 	}()
 }
 
-func (a *app) fileOperation(tab *sessionTab, action func(context.Context, *connection.Files) error) {
+func (a *app) fileOperation(tab *sessionTab, change fileChange, action func(context.Context, *connection.Files) error) {
 	if tab.transport == nil {
 		a.actionError = "请先连接该服务器"
 		return
 	}
-	transport, attempt := tab.transport, tab.attempt
+	transport := tab.transport
 	if !transport.retain() {
 		return
 	}
@@ -94,17 +59,17 @@ func (a *app) fileOperation(tab *sessionTab, action func(context.Context, *conne
 		defer cancel()
 		defer transport.release()
 		files, err := transport.client.OpenFiles(ctx)
-		if err == nil {
+		started := err == nil
+		if started {
 			err = action(ctx, files)
 			files.Close()
 		}
 		a.dispatch(func() {
 			if err != nil {
 				a.actionError = "文件操作失败：" + err.Error()
-				return
 			}
-			if tab.attempt == attempt && tab.client != nil {
-				a.browse(tab, tab.files.path)
+			if started {
+				tab.filesChanged(transport, change, time.Now())
 			}
 		})
 	}()
@@ -114,7 +79,13 @@ func (a *app) files(c *ui.Context) {
 	t := c.Theme()
 	ui.Column(c).Fill().Clip().Background(t.Surface).Padding(12).Gap(8).Children(func() {
 		tab := a.activeTab()
-		a.ensureFiles(tab)
+		if tab != nil && tab.client != nil {
+			read, wait := tab.files.visible(c.Now())
+			if wait > 0 {
+				c.After(wait)
+			}
+			a.browse(tab, read)
+		}
 		status := "未连接服务器"
 		if tab != nil {
 			status = tab.profile.Name + " · " + tab.status
@@ -131,18 +102,21 @@ func (a *app) files(c *ui.Context) {
 		})
 		if tab != nil && tab.client != nil {
 			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-				iconButton(c.Key("remote-parent"), iconParent, "上级目录").Disabled(tab.files.path == "").OnClick(func() { a.browse(tab, path.Dir(tab.files.path)) })
+				iconButton(c.Key("remote-parent"), iconParent, "上级目录").Disabled(tab.files.path == "").OnClick(func() { a.browse(tab, tab.files.navigate(path.Dir(tab.files.path))) })
 				input := textInput(c.Key(fmt.Sprintf("remote-path-%d", tab.key)), &tab.files.input).Placeholder("远程路径，回车跳转").Label("远程路径").Grow(1).MinWidth(0)
 				if input.Submitted() {
 					target := tab.files.input
 					if !path.IsAbs(target) {
 						target = path.Join(tab.files.path, target)
 					}
-					a.browse(tab, target)
+					a.browse(tab, tab.files.navigate(target))
 				}
 			})
 			if tab.files.err != "" {
 				ui.Text(c.Key("files-error"), tab.files.err).TextColor(t.Danger).FontSize(typeSize(c, -1)).Wrap()
+			}
+			if tab.files.refreshErr != "" {
+				ui.Text(c.Key("files-refresh-error"), tab.files.refreshErr).TextColor(t.Danger).Wrap()
 			}
 			modifiedWidth, sizeWidth := typeSize(c, -2)*9.5+8, typeSize(c, -2)*5+8
 			table := ui.ScrollHorizontal(c.Key("remote-table-scroll")).Grow(1).FillWidth()
@@ -188,7 +162,7 @@ func (a *app) files(c *ui.Context) {
 							row.Background(t.SurfaceHover)
 						}
 						if row.DoubleClicked() && entry.IsDir() {
-							a.browse(tab, target)
+							a.browse(tab, tab.files.navigate(target))
 						}
 					}).Grow(1).FillWidth().Background(t.Background).Radius(6).ContextMenu(func(m *ui.Menu) { a.directoryMenu(m, tab) }).Children(func() {
 						if !tab.files.loading && tab.files.err == "" && len(entries) == 0 {
@@ -218,10 +192,10 @@ func (a *app) directoryMenu(m *ui.Menu, tab *sessionTab) {
 		a.cdToDirectory(tab, tab.files.path)
 	}
 	if m.Item("刷新").ID("files-refresh").Disabled(tab.client == nil).Chosen() {
-		a.browse(tab, tab.files.path)
+		a.browse(tab, tab.files.refresh())
 	}
 	if m.Item("主目录").ID("files-home").Disabled(tab.client == nil).Chosen() {
-		a.browse(tab, "")
+		a.browse(tab, tab.files.navigate(""))
 	}
 	m.Separator()
 	if m.Item("上传文件…").ID("files-upload").Disabled(!enabled).Chosen() {

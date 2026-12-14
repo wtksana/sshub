@@ -145,7 +145,11 @@ func (a *app) runTransfer(task *transferTask) {
 	defer task.cancel()
 	a.dispatch(func() { task.status, task.started = "传输中", time.Now() })
 	request := task.request
+	var started, topLevelConflict bool
 	request.Conflict = func(ctx context.Context, target string) (transfer.Decision, error) {
+		// A conflict on the top-level file happens before any remote write.
+		// Skipping a child, however, says nothing about earlier siblings.
+		topLevelConflict = topLevelConflict || target == request.Destination
 		if task.batch != nil && task.batch.policy != 0 {
 			return transfer.Decision{Choice: task.batch.policy}, nil
 		}
@@ -168,12 +172,20 @@ func (a *app) runTransfer(task *transferTask) {
 		}
 	}
 	last := time.Time{}
+	published := 0
 	request.Progress = func(p transfer.Progress) {
 		if time.Since(last) < 150*time.Millisecond {
 			return
 		}
 		last = time.Now()
-		a.dispatch(func() { task.progress = p })
+		refresh := request.Upload && p.Files > published && p.Destination != request.Destination
+		published = p.Files
+		a.dispatch(func() {
+			task.progress = p
+			if refresh {
+				a.transferChangedFiles(task)
+			}
+		})
 	}
 	var progress transfer.Progress
 	err := ctx.Err()
@@ -181,6 +193,7 @@ func (a *app) runTransfer(task *transferTask) {
 		files, openErr := task.transport.client.OpenFiles(ctx)
 		err = openErr
 		if err == nil {
+			started = true
 			progress, err = transfer.Run(ctx, files.Client, request)
 			files.Close()
 		}
@@ -199,11 +212,20 @@ func (a *app) runTransfer(task *transferTask) {
 				task.status = "已取消"
 			}
 		}
-		if tab := a.tabByID(task.tabID); tab != nil && tab.client != nil {
-			a.browse(tab, tab.files.path)
+		if started && (!topLevelConflict || progress.Destination != "") {
+			a.transferChangedFiles(task)
 		}
 		a.pruneTransferHistory()
 	})
+}
+
+func (a *app) transferChangedFiles(task *transferTask) {
+	if !task.request.Upload {
+		return
+	}
+	if tab := a.tabByID(task.tabID); tab != nil {
+		tab.filesChanged(task.transport, fileChange{target: task.request.Destination, tree: true}, time.Now())
+	}
 }
 
 func bytesText(n int64) string {

@@ -14,9 +14,10 @@ import (
 // The fixture's SFTP namespace is rooted independently from identities and
 // application data. os.Root also rejects symlink escapes on supported systems.
 type rootedFiles struct {
-	root  *os.Root
-	delay time.Duration
-	limit int64
+	root      *os.Root
+	delay     time.Duration
+	listDelay time.Duration
+	limit     int64
 }
 
 func fixturePath(name string) (string, error) {
@@ -141,6 +142,9 @@ func (f *rootedFiles) Filelist(r *sftp.Request) (sftp.ListerAt, error) {
 		return nil, err
 	}
 	if r.Method == "List" {
+		if f.listDelay > 0 && name == "slow" {
+			time.Sleep(f.listDelay)
+		}
 		dir, err := f.root.Open(name)
 		if err != nil {
 			return nil, err

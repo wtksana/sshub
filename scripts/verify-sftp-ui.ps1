@@ -1,4 +1,4 @@
-param([switch]$SkipBuild, [string]$BuildDirectory = 'build/p4', [switch]$TransferPickers, [switch]$LargeDirectory, [switch]$NarrowColumns)
+param([switch]$SkipBuild, [string]$BuildDirectory = 'build/p4', [switch]$TransferPickers, [switch]$LargeDirectory, [switch]$NarrowColumns, [switch]$RefreshChecks)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot/ui-helpers.ps1"
@@ -27,6 +27,17 @@ try {
         UI press key=files-menu --settle | Out-Null
         UI press "key={$key}" --settle | Out-Null
     }
+    function Start-FixtureUpload([string]$name) {
+        $source = Join-Path $localDir $name
+        [IO.File]::WriteAllText($source, 'isolated upload')
+        File-Menu files-upload
+        $deadline = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            Start-Sleep -Milliseconds 100
+            if ($deadline.Elapsed.TotalSeconds -gt 8) { throw 'Upload picker missing' }
+        } until ([FixtureUploadPicker]::SelectFile($appProcess.Id, $source))
+        Wait-Text "传输任务 上传 $name"
+    }
     function Entry-Menu([string]$name, [string]$key) {
         $ref = [regex]::Match((Snapshot), '(?m)^\s*(@e\d+) \[button\] "' + [regex]::Escape($name) + '".*key=remote-entry-').Groups[1].Value
         if (!$ref) { throw "Missing remote entry: $name" }
@@ -37,7 +48,35 @@ try {
     $start.FileName = Join-Path $root 'build/tools/ssh-fixture.exe'
     $start.UseShellExecute = $false; $start.CreateNoWindow = $true; $start.RedirectStandardInput = $true
     $start.ArgumentList.Add('-dir'); $start.ArgumentList.Add($fixtureDir)
-    if ($TransferPickers) { $start.ArgumentList.Add('-sftp-delay'); $start.ArgumentList.Add('30ms') }
+    if ($RefreshChecks) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class FixtureUploadPicker {
+    [DllImport("user32", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string title);
+    [DllImport("user32")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
+    [DllImport("user32")] static extern IntPtr GetDlgItem(IntPtr hwnd, int id);
+    [DllImport("user32", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+    [DllImport("user32", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr w, string text);
+    [DllImport("user32")] static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr w, IntPtr l);
+    public static bool SelectFile(int process, string path) {
+        IntPtr dialog = FindWindow("#32770", "选择上传内容");
+        int pid;
+        if (dialog == IntPtr.Zero || GetWindowThreadProcessId(dialog, out pid) == 0 || pid != process) return false;
+        IntPtr combo = FindWindowEx(dialog, IntPtr.Zero, "ComboBoxEx32", null);
+        if (combo == IntPtr.Zero) return false;
+        combo = FindWindowEx(combo, IntPtr.Zero, "ComboBox", null);
+        if (combo == IntPtr.Zero) return false;
+        IntPtr edit = FindWindowEx(combo, IntPtr.Zero, "Edit", null);
+        IntPtr open = GetDlgItem(dialog, 1);
+        if (edit == IntPtr.Zero || open == IntPtr.Zero) return false;
+        return SendMessage(edit, 0x000C, IntPtr.Zero, path) != IntPtr.Zero && PostMessage(open, 0x00F5, IntPtr.Zero, IntPtr.Zero);
+    }
+}
+'@
+        $start.ArgumentList.Add('-sftp-delay'); $start.ArgumentList.Add('1800ms')
+        $start.ArgumentList.Add('-sftp-list-delay'); $start.ArgumentList.Add('3s')
+    } elseif ($TransferPickers) { $start.ArgumentList.Add('-sftp-delay'); $start.ArgumentList.Add('30ms') }
     $serverProcess = [Diagnostics.Process]::Start($start)
     $timer = [Diagnostics.Stopwatch]::StartNew()
     while (!(Test-Path (Join-Path $fixtureDir 'server.json'))) {
@@ -46,6 +85,10 @@ try {
     }
     $server = Get-Content -Raw (Join-Path $fixtureDir 'server.json') | ConvertFrom-Json
     $remoteRoot = Join-Path $fixtureDir 'files'
+    if ($RefreshChecks) {
+        New-Item -ItemType Directory (Join-Path $remoteRoot 'slow') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $remoteRoot 'slow/arrived.txt'), 'navigation target')
+    }
     'Remote 中文' | Set-Content -Encoding utf8 (Join-Path $remoteRoot '远程.txt')
     $sortDir = Join-Path $remoteRoot 'sorting'
     New-Item -ItemType Directory $sortDir | Out-Null
@@ -106,6 +149,45 @@ try {
     $serverY = [double]([regex]::Match($serverLine,'bounds=[^,]+,([^,]+),').Groups[1].Value)
     $summaryY = [double]([regex]::Match($summaryLine,'bounds=[^,]+,([^,]+),').Groups[1].Value)
     if ([Math]::Abs($serverY-$summaryY) -gt 5) { throw 'Server and item count are on separate rows' }
+    if ($RefreshChecks) {
+        Start-FixtureUpload 'navigate.txt'
+        UI fill "key=$pathKey" '/slow' --settle | Out-Null
+        UI key Enter --settle | Out-Null
+        Wait-Text '正在读取目录'
+        if (Test-Path (Join-Path $remoteRoot 'navigate.txt')) { throw 'Upload finished before navigation started' }
+        Wait-Text '已完成'
+        if (!(Snapshot).Contains('正在读取目录')) { throw 'Upload and navigation did not overlap' }
+        Wait-Text 'arrived.txt'
+        File-Menu files-home
+        Wait-Text '远程.txt'
+        Start-FixtureUpload 'preserve.txt'
+        UI fill "key=$pathKey" '/draft-path' --settle | Out-Null
+        $timer.Restart()
+        while ((Snapshot) -notmatch '\[button\] "preserve\.txt".*key=remote-entry-') {
+            if ($timer.Elapsed.TotalSeconds -gt 8) { throw 'Upload did not refresh listing' }
+            Start-Sleep -Milliseconds 100
+        }
+        if ((Snapshot) -notmatch 'value="/draft-path".*key=remote-path-') { throw 'Refresh overwrote draft path' }
+        Start-Sleep -Milliseconds 1200
+        $before = (Get-Content -Raw (Join-Path $fixtureDir 'stats.json') | ConvertFrom-Json).sftp_requests
+        Start-FixtureUpload 'hidden.txt'
+        UI press key=toggle-files --settle | Out-Null
+        $timer.Restart()
+        while (!(Test-Path (Join-Path $remoteRoot 'hidden.txt'))) {
+            if ($timer.Elapsed.TotalSeconds -gt 8) { throw 'Hiding files interrupted upload' }
+            Start-Sleep -Milliseconds 100
+        }
+        Start-Sleep -Milliseconds 1800
+        $after = (Get-Content -Raw (Join-Path $fixtureDir 'stats.json') | ConvertFrom-Json).sftp_requests
+        if ($after -ne ($before + 1)) { throw "Unexpected SFTP requests while hidden ($before -> $after)" }
+        UI press key=toggle-files --settle | Out-Null
+        $timer.Restart()
+        while ((Snapshot) -notmatch '\[button\] "hidden\.txt".*key=remote-entry-') {
+            if ($timer.Elapsed.TotalSeconds -gt 8) { throw 'Reopening panel did not refresh' }
+            Start-Sleep -Milliseconds 100
+        }
+        Write-Output 'PASS: upload during navigation, draft preservation, deferred refresh while hidden'
+    }
     UI fill "key=$pathKey" '/sorting' --settle | Out-Null
     UI key Enter --settle | Out-Null
     Wait-Text 'Alpha.txt'

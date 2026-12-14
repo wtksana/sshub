@@ -17,6 +17,7 @@ import (
 func main() {
 	dir := flag.String("dir", "", "isolated fixture directory")
 	delay := flag.Duration("sftp-delay", 0, "delay each fixture SFTP write for lifecycle checks")
+	listDelay := flag.Duration("sftp-list-delay", 0, "delay listing /slow for navigation checks")
 	recordInput := flag.Bool("record-shell-input", false, "capture bytes received by the isolated test shell")
 	flag.Parse()
 	if *dir == "" {
@@ -39,6 +40,7 @@ func main() {
 		s.ShellInput = input
 	}
 	s.WriteDelay = *delay
+	s.ListDelay = *listDelay
 	data, _ := json.Marshal(map[string]string{"address": s.Address(), "identity": s.Identity, "encrypted_identity": s.EncryptedIdentity, "known_host": knownhosts.Line([]string{s.Address()}, s.Host.PublicKey())})
 	if err := os.WriteFile(filepath.Join(*dir, "server.json"), data, 0600); err != nil {
 		panic(err)
