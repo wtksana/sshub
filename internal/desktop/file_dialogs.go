@@ -107,7 +107,7 @@ func (a *app) fileDialogs(c *ui.Context) {
 			a.fileEdit = nil
 		}
 	}
-	if p := a.transferConflict; p != nil {
+	if p := a.queue.conflict; p != nil {
 		open := true
 		ui.DialogBase(c.Key(fmt.Sprintf("file-conflict-%p", p)), &open, func(backdrop, panel ui.Element) {
 			backdrop.Background(ui.RGBA(0, 0, 0, .35))
@@ -117,8 +117,7 @@ func (a *app) fileDialogs(c *ui.Context) {
 			textInput(c.Key("conflict-name"), &p.name).Placeholder("另存名称（仅文件名）").FillWidth()
 			ui.Checkbox(c.Key("conflict-apply-all"), &p.applyAll, "覆盖或跳过应用到本批次")
 			answer := func(choice transfer.Choice) {
-				p.reply <- transfer.Decision{Choice: choice, Name: p.name, ApplyAll: p.applyAll}
-				a.transferConflict = nil
+				a.queue.answerConflict(p, choice)
 			}
 			ui.Row(c).Gap(6).Justify(ui.End).Children(func() {
 				ui.Button(c.Key("conflict-cancel"), "取消任务").OnClick(func() { a.cancelConflict(p) })
@@ -133,13 +132,17 @@ func (a *app) fileDialogs(c *ui.Context) {
 	}
 }
 
+type fileConflict struct {
+	task               *transferTask
+	server, path, name string
+	applyAll           bool
+	reply              chan transfer.Decision
+}
+
 func (a *app) cancelConflict(p *fileConflict) {
-	for _, task := range a.transfers {
-		if task.ctx == p.ctx && task.cancel != nil {
-			a.cancelTransfer(task)
-		}
+	if a.queue.conflict == p {
+		a.cancelTransfer(p.task)
 	}
-	a.transferConflict = nil
 }
 
 func (a *app) download(tab *sessionTab, target, localDir string) {

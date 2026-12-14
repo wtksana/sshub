@@ -41,7 +41,9 @@ func (a *app) addTab(tab *sessionTab) bool {
 func (a *app) removeTab(key int) {
 	for _, tab := range a.tabs {
 		if tab.key == key {
-			a.release(tab)
+			if tab.pending == nil || !tab.pending.detached.Load() {
+				a.release(tab)
+			}
 			if tab.term != nil {
 				term := tab.term
 				go term.Close()

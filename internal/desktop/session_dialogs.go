@@ -19,7 +19,9 @@ func (a *app) sessionDialogs(c *ui.Context) {
 		choice := ui.AlertDialog(c.Key("close-session-confirm"), &a.confirmCloseTab, "关闭终端会话？", "该会话有未完成传输。可以只关闭终端并继续传输，或取消传输后关闭。", "返回", "关闭终端并继续传输", "取消传输并关闭")
 		if choice > 0 {
 			if choice == 2 {
-				a.cancelTabTransfers(a.closeTabID)
+				a.cancelTransfers(a.closeTabID)
+			} else if tab := a.tabByID(a.closeTabID); tab != nil && a.queue.dependsOn(tab.pending) {
+				tab.pending.detached.Store(true)
 			}
 			a.removeTab(a.closeTabID)
 		}

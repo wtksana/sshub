@@ -52,7 +52,9 @@ func TestCommandConfirmationTracksEachAction(t *testing.T) {
 		{"retry in new tab", func(a *app, one, two *sessionTab) {
 			p := one.profile
 			p.IdentityNeedsReview = true
-			a.retryTransfer(&transferTask{tabID: 99, profile: p, request: transfer.Request{Upload: true}})
+			task := &transferTask{id: 1, state: transferFailed, tabID: 99, profile: p, request: transfer.Request{Upload: true}}
+			a.queue.history = []*transferTask{task}
+			a.retryTransfer(task)
 		}},
 		{"split", func(a *app, one, two *sessionTab) { a.splitPane("horizontal") }},
 		{"disconnect and reconnect", func(a *app, one, two *sessionTab) {

@@ -101,7 +101,7 @@ figure+figure figcaption,figure+figure figcaption span{color:var(--green)}
     <span>初审时近 60 次提交 · 触及次数 &nbsp; <code>session.go</code> 10 &nbsp; <code>view.go</code> 8 &nbsp; <code>settings.go</code> 8 &nbsp; <code>files.go</code> 6</span>
   </div>
   <nav aria-label="审阅目录">
-    <a href="#browse">01　文件面板 · 已完成</a><a href="#confirm">02　命令栏 · 已完成</a><a href="#queue">03　传输队列</a><a href="#rules">04　日志高亮</a><a href="#top-recommendation">后续建议 ↓</a>
+    <a href="#browse">01　文件面板 · 已完成</a><a href="#confirm">02　命令栏 · 已完成</a><a href="#queue">03　传输队列 · 已完成</a><a href="#rules">04　日志高亮</a><a href="#top-recommendation">后续建议 ↓</a>
   </nav>
 </header>
 <section id="candidates">
@@ -110,7 +110,7 @@ figure+figure figcaption,figure+figure figcaption span{color:var(--green)}
     <h2><span class="num">01</span>文件面板优先完成用户的目录跳转</h2>
     <div class="tags"><span class="strong">已完成 · fe87a73</span><span class="strong">Strong</span><span>in-process</span></div>
   </div>
-  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/file_browser.go">desktop/file_browser.go:42–161</a> <a href="../../internal/desktop/files.go">desktop/files.go:18–90</a> <a href="../../internal/desktop/file_dialogs.go">desktop/file_dialogs.go:55–72</a> <a href="../../internal/desktop/transfers.go">desktop/transfers.go:138–224</a> <a href="../../internal/desktop/session.go">desktop/session.go:69–72</a></div>
+  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/file_browser.go">desktop/file_browser.go:42–161</a> <a href="../../internal/desktop/files.go">desktop/files.go:18–90</a> <a href="../../internal/desktop/file_dialogs.go">desktop/file_dialogs.go:55–72</a> <a href="../../internal/desktop/transfers.go">desktop/transfers.go:20–85</a> <a href="../../internal/desktop/session.go">desktop/session.go:76–81</a></div>
   <div class="charts grid gap-4">
     <figure>
       <figcaption><span>BEFORE</span>自动刷新可能取消跳转</figcaption>
@@ -166,9 +166,9 @@ figure+figure figcaption,figure+figure figcaption span{color:var(--green)}
 <article id="confirm">
   <div class="heading">
     <h2><span class="num">02</span>让待发送确认随目标切换立即失效</h2>
-    <div class="tags"><span class="strong">已完成</span><span class="strong">Strong</span><span>in-process</span></div>
+    <div class="tags"><span class="strong">已完成 · 7482d61</span><span class="strong">Strong</span><span>in-process</span></div>
   </div>
-  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/command_send.go">desktop/command_send.go:28–101</a> <a href="../../internal/desktop/workspace_actions.go">desktop/workspace_actions.go:10–85</a> <a href="../../internal/desktop/command_bar.go">desktop/command_bar.go:17–47</a> <a href="../../internal/desktop/session.go">desktop/session.go:69–72,128</a> <a href="../../internal/desktop/command_history.go">desktop/command_history.go:73–79</a></div>
+  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/command_send.go">desktop/command_send.go:28–101</a> <a href="../../internal/desktop/workspace_actions.go">desktop/workspace_actions.go:10–87</a> <a href="../../internal/desktop/command_bar.go">desktop/command_bar.go:17–47</a> <a href="../../internal/desktop/session.go">desktop/session.go:76–81,141</a> <a href="../../internal/desktop/command_history.go">desktop/command_history.go:73–79</a></div>
   <div class="charts grid gap-4">
     <figure>
       <figcaption><span>BEFORE</span>8 个文件，11 处手动检查</figcaption>
@@ -224,9 +224,9 @@ flowchart TB
 <article id="queue">
   <div class="heading">
     <h2><span class="num">03</span>让传输队列统一判断任务是否结束</h2>
-    <div class="tags"><span class="worth">Worth exploring</span><span>in-process</span></div>
+    <div class="tags"><span class="strong">已完成</span><span class="worth">Worth exploring</span><span>in-process</span></div>
   </div>
-  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/transfers.go">desktop/transfers.go:34–86,138–215</a> <a href="../../internal/desktop/transfer_view.go">desktop/transfer_view.go:22–61</a> <a href="../../internal/desktop/file_dialogs.go">desktop/file_dialogs.go:137–138</a> <a href="../../internal/desktop/app.go">desktop/app.go:114–119</a> <a href="../../internal/desktop/session.go">desktop/session.go:101–108</a></div>
+  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/transfer_queue.go">desktop/transfer_queue.go:13–294</a> <a href="../../internal/desktop/transfers.go">desktop/transfers.go:20–76</a> <a href="../../internal/desktop/transfer_view.go">desktop/transfer_view.go:13–100</a> <a href="../../internal/desktop/file_dialogs.go">desktop/file_dialogs.go:110–146</a> <a href="../../internal/desktop/session.go">desktop/session.go:122–311</a> <a href="../../internal/desktop/session_dialogs.go">desktop/session_dialogs.go:18–35</a> <a href="../../internal/desktop/app.go">desktop/app.go:101–120</a> <a href="../../internal/transfer/transfer.go">transfer/transfer.go:70–76</a></div>
   <div class="charts grid gap-4">
     <figure>
       <figcaption><span>BEFORE</span>多个入口各自推断任务状态</figcaption>
@@ -248,23 +248,23 @@ flowchart TB
         <div class="seam">seam</div>
         <div class="deep">传输队列 module
           <small>等待中 / 传输中 / 等待处理同名文件</small>
-          <small>请求取消 → 取消中 → 收到结束结果</small>
+          <small>等待中取消 → 已取消<br>执行中取消 → 取消中 → 收到实际结果</small>
         </div>
-        <div class="sub">取消中仍属未结束，保留关闭提示</div>
+        <div class="sub">已完成 / 失败 / 已取消 → 进入历史</div>
       </div>
     </figure>
   </div>
   <div class="copy">
-    <span class="key">问题</span><p>菜单和关闭流程用取消函数判断任务是否结束，重试还读取中文状态，而开始传输或结束冲突等待的回调可能把「取消中」写回「传输中」。</p>
-    <span class="key">方向</span><p>由传输队列 module 统一判断状态变化以及清除、重试的条件，把提示文案与颜色留给界面，保留传输任务原始目标快照。</p>
-    <span class="key">删除检验</span><p>删掉 hasTransfers 只会移动循环，合并判断才能让调用方不再解释取消函数，seam 内的状态变化无需网络 adapter。</p>
+    <span class="key">原问题</span><p>菜单和关闭流程通过取消函数推断任务状态，重试还读取中文文案。等待重连的重试没有出现在队列中，迟到的回调也可能让「取消中」退回「传输中」。</p>
+    <span class="key">已实施</span><p>队列按入队顺序选择已就绪的任务，全局串行执行。等待连接的重试可见、可取消。关闭终端并继续传输时，保留这次握手和认证提示，成功后连接交给任务。</p>
+    <span class="key">删除检验</span><p>移除队列的状态判断，冲突框、菜单和关闭流程就要各自判断取消是否生效。现在只有后台最终结果能结束执行中的任务，已发布的文件和清理错误都能保留。</p>
   </div>
   <ul class="wins">
-    <li><b>locality</b>集中处理迟到的状态更新</li>
-    <li><b>leverage</b>菜单与关闭提示共享判断</li>
-    <li><b>interface 测试</b>取消中不能清除或重试</li>
+    <li><b>locality</b>七种状态集中管理</li>
+    <li><b>leverage</b>关闭与退出共享未完成判断</li>
+    <li><b>interface 测试</b>等待与历史各限 256 条</li>
   </ul>
-  <div class="note"><a href="../../internal/desktop/session_close_test.go">session_close_test.go:10</a> 和 <a href="../../internal/desktop/diagnostics_test.go">diagnostics_test.go:45</a> 通过设置取消函数构造活动任务。建议补测排队与冲突等待期间取消的结果，状态回退尚未在窗口复现。</div>
+  <div class="note"><a href="../../internal/desktop/transfer_queue_test.go">队列测试</a>覆盖容量、调度、迟到回调和连接所有权。<a href="../../scripts/verify-sftp-ui.ps1">窗口专项</a>验证冲突取消、另存、等待连接时关闭标签和退出。<a href="../verification/20261214-transfer-queue.md">查看验证记录与未测项 ↗</a></div>
 </article>
 <article id="rules">
   <div class="heading">
@@ -313,9 +313,9 @@ flowchart TB
 </section>
 <section id="top-recommendation">
   <div class="micro">TOP RECOMMENDATION &nbsp; / &nbsp; 后续建议</div>
-  <h2>03　统一判断传输任务是否结束</h2>
-  <p>前两项已完成。建议接下来核对取消等待中的任务能否被清除或重试，以及关闭提示能否始终反映任务状态。</p>
-  <a href="#queue">查看传输队列的状态判断 ↑</a>
+  <h2>04　从日志高亮预设推导编译预算</h2>
+  <p>前三项已完成。下一项建议让偏好校验和实际编译共用七条预设，核对停用规则的预留成本及自定义规则的优先级。</p>
+  <a href="#rules">查看日志高亮的编译预算 ↑</a>
 </section>
 </main>
 </body>

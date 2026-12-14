@@ -20,7 +20,7 @@ import (
 func TestQueuedUploadsKeepServerAndPathAfterFocusAndProfileChanges(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	a := &app{workCtx: ctx, transferQueue: make(chan *transferTask, 2), layout: layout.New()}
+	a := &app{workCtx: ctx, layout: layout.New()}
 	roots := make([]string, 2)
 	for i := range 2 {
 		s, err := testssh.Start(t.TempDir())
@@ -56,16 +56,28 @@ func TestQueuedUploadsKeepServerAndPathAfterFocusAndProfileChanges(t *testing.T)
 	}
 	first, second := a.tabs[0], a.tabs[1]
 	a.layout.Activate(first.key)
+	// Keep the worker busy until the focus and profile both change.
+	a.queue.current = &transferTask{state: transferCanceling}
+	first.jump = &library.Profile{ID: "original"}
 	a.upload(first, "/", []string{source})
+	first.jump.ID = "changed"
 	first.profile = second.profile
 	first.files.path = "/changed-after-enqueue"
 	a.layout.Activate(second.key)
 	if a.activeTab() != second {
 		t.Fatal("focus did not switch")
 	}
-	task := <-a.transferQueue
-	defer task.transport.release()
-	a.runTransfer(task)
+	a.queue.current = nil
+	a.scheduleTransfer()
+	task := a.queue.current
+	select {
+	case <-a.queue.done:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if task.transport.refs != 1 {
+		t.Fatal("worker leaked a reference without a window")
+	}
 	want, _ := os.ReadFile(source)
 	got, err := os.ReadFile(filepath.Join(roots[0], filepath.Base(source)))
 	if err != nil || !bytes.Equal(got, want) {
@@ -74,7 +86,7 @@ func TestQueuedUploadsKeepServerAndPathAfterFocusAndProfileChanges(t *testing.T)
 	if _, err := os.Stat(filepath.Join(roots[1], filepath.Base(source))); !os.IsNotExist(err) {
 		t.Fatal("focus switch redirected upload to another server", err)
 	}
-	if task.server == second.profile.Name || task.profile.ID == second.profile.ID || task.request.Destination != "/中文 上传.txt" {
+	if task.jump.ID != "original" || task.server == second.profile.Name || task.profile.ID == second.profile.ID || task.request.Destination != "/中文 上传.txt" {
 		t.Fatal("queued metadata followed live profile or path")
 	}
 }

@@ -32,6 +32,7 @@ type Server struct {
 	WriteDelay                  time.Duration
 	ListDelay                   time.Duration
 	WriteLimit                  int64
+	HandshakeDelay              atomic.Int64
 	LoadEnabled                 atomic.Bool
 	ShellCount                  atomic.Int64
 	ShellInput                  io.Writer
@@ -122,6 +123,7 @@ func Start(dir string) (*Server, error) {
 			s.mu.Unlock()
 			go func() {
 				defer func() { raw.Close(); s.mu.Lock(); delete(s.connections, raw); s.mu.Unlock() }()
+				time.Sleep(time.Duration(s.HandshakeDelay.Load()))
 				conn, channels, requests, err := ssh.NewServerConn(raw, config)
 				if err != nil {
 					return

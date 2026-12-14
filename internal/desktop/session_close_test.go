@@ -31,7 +31,7 @@ func TestSessionClosePreferenceAndTransfers(t *testing.T) {
 			tab.status = tc.status
 			a.preferences.SkipCloseConfirmation = tc.skip
 			if tc.transfer {
-				a.transfers = []*transferTask{{tabID: tab.key, cancel: func() {}}}
+				a.queue.current = &transferTask{tabID: tab.key, state: transferCanceling}
 			}
 			a.closeTabRemember, a.closeTabError = true, "old error"
 			a.requestClose(tab)

@@ -61,12 +61,8 @@ type app struct {
 	forgetHost                           string
 	confirmForgetHost                    bool
 	notice                               string
-	transfers                            []*transferTask
-	nextTransfer                         int
-	transferConflict                     *fileConflict
+	queue                                transferQueue
 	fileEdit                             *fileEditor
-	transferQueue                        chan *transferTask
-	transferDone                         chan struct{}
 	workCtx                              context.Context
 	workCancel                           context.CancelFunc
 }
@@ -75,9 +71,6 @@ func newApp(dir string) *app {
 	a := &app{dir: dir, preferences: library.DefaultPreferences(), leftSize: 260, contentPercent: 66, historySplit: 50, group: "全部分组", prompts: make(chan *connectionPrompt, 16), revealedTabs: map[int]int{}}
 	a.workCtx, a.workCancel = context.WithCancel(context.Background())
 	a.load()
-	a.transferQueue = make(chan *transferTask, 256)
-	a.transferDone = make(chan struct{})
-	go a.runTransfers()
 	return a
 }
 
@@ -111,21 +104,18 @@ func (a *app) close() {
 	}
 	a.flushLayout()
 	a.workCancel()
-	for _, task := range a.transfers {
-		if task.cancel != nil {
-			task.cancel()
-		}
-	}
-	close(a.transferQueue)
+	a.cancelTransfers(0)
 	for _, tab := range a.tabs {
 		a.release(tab)
 		if tab.term != nil {
 			tab.term.Close()
 		}
 	}
-	select {
-	case <-a.transferDone:
-	case <-time.After(3 * time.Second):
+	if a.queue.done != nil {
+		select {
+		case <-a.queue.done:
+		case <-time.After(3 * time.Second):
+		}
 	}
 	if a.historyDone != nil {
 		<-a.historyDone

@@ -17,6 +17,7 @@ import (
 func main() {
 	dir := flag.String("dir", "", "isolated fixture directory")
 	delay := flag.Duration("sftp-delay", 0, "delay each fixture SFTP write for lifecycle checks")
+	handshakeDelay := flag.Duration("handshake-delay", 0, "delay SSH handshake for pending transfer checks")
 	listDelay := flag.Duration("sftp-list-delay", 0, "delay listing /slow for navigation checks")
 	recordInput := flag.Bool("record-shell-input", false, "capture bytes received by the isolated test shell")
 	flag.Parse()
@@ -39,6 +40,7 @@ func main() {
 		defer input.Close()
 		s.ShellInput = input
 	}
+	s.HandshakeDelay.Store(int64(*handshakeDelay))
 	s.WriteDelay = *delay
 	s.ListDelay = *listDelay
 	data, _ := json.Marshal(map[string]string{"address": s.Address(), "identity": s.Identity, "encrypted_identity": s.EncryptedIdentity, "known_host": knownhosts.Line([]string{s.Address()}, s.Host.PublicKey())})

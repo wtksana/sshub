@@ -1,4 +1,4 @@
-param([switch]$SkipBuild, [string]$BuildDirectory = 'build/p4', [switch]$TransferPickers, [switch]$LargeDirectory, [switch]$NarrowColumns, [switch]$RefreshChecks)
+param([switch]$SkipBuild, [string]$BuildDirectory = 'build/p4', [switch]$TransferPickers, [switch]$LargeDirectory, [switch]$NarrowColumns, [switch]$RefreshChecks, [switch]$QueueChecks)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot/ui-helpers.ps1"
@@ -27,7 +27,7 @@ try {
         UI press key=files-menu --settle | Out-Null
         UI press "key={$key}" --settle | Out-Null
     }
-    function Start-FixtureUpload([string]$name) {
+    function Start-FixtureUpload([string]$name, [switch]$Conflict) {
         $source = Join-Path $localDir $name
         [IO.File]::WriteAllText($source, 'isolated upload')
         File-Menu files-upload
@@ -36,7 +36,7 @@ try {
             Start-Sleep -Milliseconds 100
             if ($deadline.Elapsed.TotalSeconds -gt 8) { throw 'Upload picker missing' }
         } until ([FixtureUploadPicker]::SelectFile($appProcess.Id, $source))
-        Wait-Text "传输任务 上传 $name"
+        if ($Conflict) { Wait-Text '目标文件已存在' } else { Wait-Text "传输任务 上传 $name" }
     }
     function Entry-Menu([string]$name, [string]$key) {
         $ref = [regex]::Match((Snapshot), '(?m)^\s*(@e\d+) \[button\] "' + [regex]::Escape($name) + '".*key=remote-entry-').Groups[1].Value
@@ -48,7 +48,7 @@ try {
     $start.FileName = Join-Path $root 'build/tools/ssh-fixture.exe'
     $start.UseShellExecute = $false; $start.CreateNoWindow = $true; $start.RedirectStandardInput = $true
     $start.ArgumentList.Add('-dir'); $start.ArgumentList.Add($fixtureDir)
-    if ($RefreshChecks) {
+    if ($RefreshChecks -or $QueueChecks) {
         Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -77,6 +77,7 @@ public static class FixtureUploadPicker {
         $start.ArgumentList.Add('-sftp-delay'); $start.ArgumentList.Add('1800ms')
         $start.ArgumentList.Add('-sftp-list-delay'); $start.ArgumentList.Add('3s')
     } elseif ($TransferPickers) { $start.ArgumentList.Add('-sftp-delay'); $start.ArgumentList.Add('30ms') }
+    if ($QueueChecks) { $start.ArgumentList.Add('-handshake-delay'); $start.ArgumentList.Add('3s') }
     $serverProcess = [Diagnostics.Process]::Start($start)
     $timer = [Diagnostics.Stopwatch]::StartNew()
     while (!(Test-Path (Join-Path $fixtureDir 'server.json'))) {
@@ -123,8 +124,14 @@ public static class FixtureUploadPicker {
     }
     UI open --socket $socket | Out-Null
     UI click key=profile-sftp --clicks 2 --settle | Out-Null
-    Wait-Text '确认服务器身份'
-    UI press key=accept-connection-prompt --settle | Out-Null
+    function Confirm-FixtureHost {
+        Wait-Text '确认服务器身份'
+        $keyBytes = [Convert]::FromBase64String(($server.known_host -split ' ')[2])
+        $fingerprint = 'SHA256:' + [Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData($keyBytes)).TrimEnd('=')
+        if (!(Snapshot).Contains($fingerprint)) { throw 'Unexpected fixture host key' }
+        UI press key=accept-connection-prompt --settle | Out-Null
+    }
+    Confirm-FixtureHost
     Wait-Text '本地 SFTP · 已连接'
     if ((Snapshot).Contains('key=file-server')) { throw 'File panel opened automatically' }
     Start-Sleep -Milliseconds 1200
@@ -187,6 +194,94 @@ public static class FixtureUploadPicker {
             Start-Sleep -Milliseconds 100
         }
         Write-Output 'PASS: upload during navigation, draft preservation, deferred refresh while hidden'
+    }
+    if ($QueueChecks) {
+        function Invoke-TransferAction([string]$action) {
+            $key = [regex]::Match((Snapshot), 'key=(transfer-\d+)\b').Groups[1].Value
+            if (!$key) { throw 'Missing transfer task' }
+            UI click "key=$key" --button right --settle | Out-Null
+            UI press "key={transfer-$action}" --settle | Out-Null
+        }
+        function Clear-TransferHistory {
+            UI press key=transfers-menu --settle | Out-Null
+            UI press 'key={transfers-clear}' --settle | Out-Null
+            Wait-Text '暂无传输任务'
+        }
+        function Select-DialogButton([string]$label) {
+            $ref = [regex]::Match((Snapshot), '(?m)^\s*(@e\d+) \[button\] "' + [regex]::Escape($label) + '"').Groups[1].Value
+            if (!$ref) { throw "Missing dialog button $label" }
+            UI press $ref | Out-Null
+        }
+        if ($RefreshChecks) { Clear-TransferHistory }
+        $original = Join-Path $remoteRoot 'conflict.txt'
+        [IO.File]::WriteAllText($original, 'original')
+        Start-FixtureUpload 'conflict.txt' -Conflict
+        UI press key=conflict-apply-all --settle | Out-Null
+        UI press key=conflict-cancel --settle | Out-Null
+        Wait-Text '已取消'
+        if ((Snapshot).Contains('目标文件已存在')) { throw 'Canceled conflict remained open' }
+        Invoke-TransferAction retry
+        Wait-Text '目标文件已存在'
+        UI fill key=conflict-name 'saved.txt' --settle | Out-Null
+        UI press key=conflict-save-as --settle | Out-Null
+        Wait-Text '已完成'
+        if ([IO.File]::ReadAllText($original) -ne 'original' -or [IO.File]::ReadAllText((Join-Path $remoteRoot 'saved.txt')) -ne 'isolated upload') { throw 'Retry sent incorrect data' }
+        Clear-TransferHistory
+        Write-Output 'PASS: canceled conflict, independent retry, save as and clear'
+
+        Start-FixtureUpload 'handoff.txt'
+        Invoke-TransferAction cancel
+        Wait-Text '已取消'
+        $serverProcess.StandardInput.WriteLine('disconnect')
+        Wait-Text '本地 SFTP · 已断开'
+        # Require a fresh identity prompt on the isolated retry.
+        Clear-Content -LiteralPath (Join-Path $dataDir 'known_hosts')
+        Invoke-TransferAction retry
+        Wait-Text '正在连接服务器'
+        Wait-Text '等待中'
+        Invoke-TransferAction cancel
+        UI wait --text '正在连接服务器' --gone --timeout 5s --settle | Out-Null
+        Wait-Text '本地 SFTP · 已断开'
+        Invoke-TransferAction retry
+        Wait-Text '确认服务器身份'
+        UI press key=cancel-connection-prompt --settle | Out-Null
+        Wait-Text '本地 SFTP · 已取消'
+        if ((Snapshot).Contains('正在连接服务器')) { throw 'Canceled authentication left pending retry' }
+        Invoke-TransferAction retry
+        Wait-Text '正在连接服务器'
+        $tabKey = [regex]::Match((Snapshot), 'key=(close-tab-\d+)').Groups[1].Value
+        UI press "key=$tabKey" --settle | Out-Null
+        Select-DialogButton '关闭终端并继续传输'
+        if ((Snapshot).Contains("key=$tabKey")) { throw 'Detached tab remained visible' }
+        Confirm-FixtureHost
+        Wait-Text '已完成'
+        if ((Snapshot) -match 'key=close-tab-' -or [IO.File]::ReadAllText((Join-Path $remoteRoot 'handoff.txt')) -ne 'isolated upload') { throw 'Detached retry failed' }
+        if ((Get-Content -Raw (Join-Path $fixtureDir 'stats.json') | ConvertFrom-Json).shells -ne 0) { throw 'Detached retry retained shell' }
+        Clear-TransferHistory
+        Write-Output 'PASS: running, pending and authentication cancel, close pending tab, verify host and finish without terminal'
+
+        UI click key=profile-sftp --clicks 2 --settle | Out-Null
+        Wait-Text '远程.txt'
+        Start-FixtureUpload 'active.txt'
+        $tabKey = [regex]::Match((Snapshot), 'key=(close-tab-\d+)').Groups[1].Value
+        UI press "key=$tabKey" --settle | Out-Null
+        Select-DialogButton '关闭终端并继续传输'
+        Wait-Text '已完成'
+        if ((Snapshot) -match 'key=close-tab-' -or [IO.File]::ReadAllText((Join-Path $remoteRoot 'active.txt')) -ne 'isolated upload') { throw 'Closing terminal interrupted upload' }
+        Clear-TransferHistory
+        Write-Output 'PASS: close connected terminal and finish active upload'
+
+        UI click key=profile-sftp --clicks 2 --settle | Out-Null
+        Wait-Text '远程.txt'
+        Start-FixtureUpload 'exit.txt'
+        UI press key=window-close --settle | Out-Null
+        Wait-Text '取消传输并退出'
+        UI key Escape --settle | Out-Null
+        UI press key=window-close --settle | Out-Null
+        Select-DialogButton '取消传输并退出'
+        if (!$appProcess.WaitForExit(5000) -or $appProcess.ExitCode -ne 0 -or (Test-Path (Join-Path $remoteRoot 'exit.txt'))) { throw 'Exit failed to cancel transfer' }
+        Write-Output "PASS: return and cancel on exit. Artifacts: $directory"
+        return
     }
     UI fill "key=$pathKey" '/sorting' --settle | Out-Null
     UI key Enter --settle | Out-Null

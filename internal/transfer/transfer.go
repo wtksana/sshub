@@ -68,7 +68,8 @@ func Run(ctx context.Context, remote *sftp.Client, request Request) (Progress, e
 		src, dst = request.Source, filepath.Base(local)
 	}
 	err = r.copy(src, dst, 0)
-	if ctx.Err() != nil && !errors.Is(err, ctx.Err()) {
+	// A late cancellation cannot undo a successful publish.
+	if err != nil && ctx.Err() != nil && !errors.Is(err, ctx.Err()) {
 		err = errors.Join(ctx.Err(), err)
 	}
 	return r.progress, err

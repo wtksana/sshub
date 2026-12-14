@@ -1,7 +1,6 @@
 package desktop
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -39,20 +38,5 @@ func TestDiagnosticsAreOptInAndNeverOverwrite(t *testing.T) {
 	got, _ := os.ReadFile(path)
 	if string(got) != string(data) {
 		t.Fatal("original data changed")
-	}
-}
-
-func TestTransferHistoryBoundPreservesActiveAndRecentTasks(t *testing.T) {
-	a := &app{}
-	_, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	for i := range 1000 {
-		a.transfers = append(a.transfers, &transferTask{id: i})
-	}
-	active := &transferTask{id: 1001, cancel: cancel}
-	a.transfers = append([]*transferTask{active}, a.transfers...)
-	a.pruneTransferHistory()
-	if len(a.transfers) != transferHistoryLimit+1 || a.transfers[0] != active || a.transfers[1].id != 1000-transferHistoryLimit || a.transfers[len(a.transfers)-1].id != 999 {
-		t.Fatal("history bound discarded active or recent tasks")
 	}
 }

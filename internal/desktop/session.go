@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -13,8 +14,14 @@ import (
 	"golang.org/x/crypto/ssh"
 	"sshub/internal/connection"
 	"sshub/internal/library"
-	"sshub/internal/transfer"
 )
+
+// A handshake can outlive its tab when waiting transfers take ownership.
+type pendingConnection struct {
+	tab       *sessionTab
+	retryOnly bool
+	detached  atomic.Bool
+}
 
 type sessionTab struct {
 	key                     int
@@ -28,7 +35,7 @@ type sessionTab struct {
 	transport               *sharedTransport
 	shell                   *connection.Shell
 	files                   fileBrowser
-	retryRequests           []transfer.Request
+	pending                 *pendingConnection
 	term                    *terminal.Terminal
 	observed                *observedShell
 	highlight               *connection.HighlightStream
@@ -68,6 +75,8 @@ func busy(tab *sessionTab) bool { return tab.status == "连接中" || tab.status
 
 func (a *app) release(tab *sessionTab) {
 	tab.attempt++
+	a.resolveTransfers(tab.pending, nil, context.Canceled)
+	tab.pending = nil
 	a.invalidateStaleCommand()
 	tab.files.reset()
 	if tab.cancel != nil {
@@ -92,7 +101,6 @@ func (a *app) release(tab *sessionTab) {
 }
 
 func (a *app) disconnect(tab *sessionTab) {
-	tab.retryRequests = nil
 	a.release(tab)
 	tab.status, tab.err = "已断开", ""
 	// Keep the emulator and its output until the user closes or reconnects.
@@ -108,12 +116,15 @@ func (a *app) requestClose(tab *sessionTab) {
 }
 
 func (a *app) connect(tab *sessionTab) {
+	a.startConnection(tab, false)
+}
+
+func (a *app) startConnection(tab *sessionTab, retryOnly bool) {
 	if busy(tab) {
 		return
 	}
 	if tab.profile.IdentityNeedsReview || (tab.jump != nil && tab.jump.IdentityNeedsReview) {
 		tab.status, tab.err = "连接失败", "导入的私钥路径尚未核对，请编辑目标或跳板机连接并确认本机私钥路径，然后从连接列表重新连接"
-		tab.retryRequests = nil
 		return
 	}
 	a.release(tab)
@@ -122,7 +133,9 @@ func (a *app) connect(tab *sessionTab) {
 		tab.term = nil
 		go term.Close()
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	pending := &pendingConnection{tab: tab, retryOnly: retryOnly}
+	tab.pending = pending
+	ctx, cancel := context.WithCancel(a.workCtx)
 	tab.cancel, tab.status, tab.err = cancel, "连接中", ""
 	tab.searchOpen, tab.searchFocus, tab.searchApplied = false, false, ""
 	tab.command = commandBar{confirm: true, text: tab.command.text}
@@ -156,6 +169,26 @@ func (a *app) connect(tab *sessionTab) {
 			return
 		}
 		stop := context.AfterFunc(ctx, client.Close)
+		saveCredentials := func() {
+			for key, value := range saved {
+				if err := a.vault().Set(key, []byte(value)); err != nil {
+					a.dispatch(func() { a.actionError = "连接成功，但系统凭据保存失败；请下次重新输入。" })
+				}
+				delete(saved, key)
+			}
+		}
+		if pending.detached.Load() {
+			saveCredentials()
+			a.dispatch(func() {
+				if tab.pending != pending || ctx.Err() != nil {
+					return
+				}
+				stop()
+				cancel()
+				a.handoffTransfers(pending, newTransport(client))
+			})
+			return
+		}
 		shellCtx, shellCancel := context.WithTimeout(ctx, 15*time.Second)
 		stopShell := context.AfterFunc(shellCtx, client.Close)
 		shell, err := client.Shell()
@@ -217,23 +250,24 @@ func (a *app) connect(tab *sessionTab) {
 		}
 		// Until the UI takes ownership, cancellation must also dispose the emulator.
 		stopPending := context.AfterFunc(ctx, func() { term.Close() })
-		for key, value := range saved {
-			if err := a.vault().Set(key, []byte(value)); err != nil {
-				a.dispatch(func() { a.actionError = "连接成功，但系统凭据保存失败；请下次重新输入。" })
-			}
-			delete(saved, key)
-		}
+		saveCredentials()
 		a.dispatch(func() {
 			stopPending()
 			if tab.attempt != attempt || ctx.Err() != nil {
 				go term.Close()
-				client.Close()
+				go client.Close()
 				return
 			}
 			stop()
 			cancel()
-			tab.cancel = nil
-			tab.transport, tab.shell = newTransport(client), shell
+			transport := newTransport(client)
+			if pending.detached.Load() {
+				go term.Close()
+				a.handoffTransfers(pending, transport)
+				return
+			}
+			tab.pending, tab.cancel = nil, nil
+			tab.transport, tab.shell = transport, shell
 			tab.term, tab.client, tab.status = term, client, "已连接"
 			tab.observed, _ = observed.(*observedShell)
 			tab.highlight, tab.highlightNotified = highlight, false
@@ -243,16 +277,20 @@ func (a *app) connect(tab *sessionTab) {
 			a.zoom(tab, 0, false)
 			select {
 			case <-term.Done():
+				a.resolveTransfers(pending, nil, connectionError("连接后立即断开"))
 				a.release(tab)
 				tab.status = "已断开"
 			default:
-				for _, request := range tab.retryRequests {
-					a.enqueue(tab, request, &transferBatch{})
-				}
-				tab.retryRequests = nil
+				a.resolveTransfers(pending, transport, nil)
 			}
 		})
 	}()
+}
+
+func (a *app) handoffTransfers(p *pendingConnection, transport *sharedTransport) {
+	p.tab.pending, p.tab.cancel = nil, nil
+	a.resolveTransfers(p, transport, nil)
+	transport.release()
 }
 
 func (a *app) connectionFailed(tab *sessionTab, attempt int, err error) {
@@ -260,11 +298,14 @@ func (a *app) connectionFailed(tab *sessionTab, attempt int, err error) {
 		if tab.attempt != attempt {
 			return
 		}
+		tab.cancel()
+		tab.cancel = nil
 		tab.status = "连接失败"
-		tab.retryRequests = nil
 		if errors.Is(err, context.Canceled) {
 			tab.status = "已取消"
 		}
 		tab.err = err.Error()
+		a.resolveTransfers(tab.pending, nil, err)
+		tab.pending = nil
 	})
 }
