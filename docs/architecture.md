@@ -32,6 +32,8 @@
 | `internal/desktop/profile_groups.go` | 可输入的分组选择、右键改组与分组弹窗 |
 | `internal/desktop/file_browser.go` | 每个终端会话的目录导航、变更范围、刷新合并和浏览结果校验 |
 | `internal/desktop/files.go` | 文件面板渲染、异步 SFTP 操作、文件右键与系统选择器 |
+| `internal/desktop/remote_*.go` | 远程文件编辑器窗口、文件标签、Nginx 分词、保存冲突与关闭确认 |
+| `internal/connection/text_file.go` | [远程文本读写](specs/20261214-remote-file-editor/spec.md)的大小限制、版本核对和[原子替换](adr/0004-remote-file-save.md) |
 | `internal/desktop/file_dialogs.go` | 文件管理确认、属性权限与传输冲突决策 |
 | `internal/desktop/transfer_queue.go` | 任务状态、串行调度、等待连接、容量、取消、重试和历史 |
 | `internal/desktop/transfers.go`、`transfer_view.go` | 后台执行和连接引用释放、右侧队列展示与菜单 |

@@ -39,6 +39,10 @@ func (a *app) addTab(tab *sessionTab) bool {
 }
 
 func (a *app) removeTab(key int) {
+	a.closeSessionFiles(key, func() { a.finishRemoveTab(key) })
+}
+
+func (a *app) finishRemoveTab(key int) {
 	for _, tab := range a.tabs {
 		if tab.key == key {
 			if tab.pending == nil || !tab.pending.detached.Load() {

@@ -1,6 +1,9 @@
 package desktop
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
 
 func (a *app) titlebar(c *ui.Context) {
 	ui.Row(c).Height(34).Shrink(0).AlignItems(ui.Center).Children(func() {
@@ -21,23 +24,27 @@ func (a *app) titlebar(c *ui.Context) {
 			b.OnClick(func() { *item.hidden = !*item.hidden })
 		}
 		ui.Box(c.Key("titlebar-drag")).Label("拖动窗口").Height(34).Grow(1).DragWindow()
-		if a.win == nil {
-			return
-		}
-		a.windowButton(c, "window-minimize", iconMinus, "最小化", a.win.Minimize)
-		icon, label := iconMaximize, "最大化"
-		if a.win.IsMaximized() {
-			icon, label = iconRestore, "还原窗口"
-		}
-		a.windowButton(c, "window-maximize", icon, label, func() {
-			if a.win.IsMaximized() {
-				a.win.Unmaximize()
-			} else {
-				a.win.Maximize()
-			}
-		})
-		a.windowButton(c, "window-close", iconClose, "关闭窗口", a.win.Close)
+		a.windowControls(c, a.win)
 	})
+}
+
+func (a *app) windowControls(c *ui.Context, w *mygo.Window) {
+	if w == nil {
+		return
+	}
+	a.windowButton(c, "window-minimize", iconMinus, "最小化", w.Minimize)
+	icon, label := iconMaximize, "最大化"
+	if w.IsMaximized() {
+		icon, label = iconRestore, "还原窗口"
+	}
+	a.windowButton(c, "window-maximize", icon, label, func() {
+		if w.IsMaximized() {
+			w.Unmaximize()
+		} else {
+			w.Maximize()
+		}
+	})
+	a.windowButton(c, "window-close", iconClose, "关闭窗口", w.Close)
 }
 
 func (a *app) windowButton(c *ui.Context, key string, icon *ui.SVG, label string, action func()) {

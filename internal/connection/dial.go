@@ -25,10 +25,17 @@ type Options struct {
 }
 
 type Client struct {
-	client *ssh.Client
-	agent  net.Conn
-	jump   *Client
-	once   sync.Once
+	hostFingerprint atomic.Value
+	client          *ssh.Client
+	agent           net.Conn
+	jump            *Client
+	once            sync.Once
+}
+
+// SSH can verify a new host key during a later key exchange.
+func (c *Client) HostFingerprint() string {
+	fingerprint, _ := c.hostFingerprint.Load().(string)
+	return fingerprint
 }
 
 func Dial(o Options) (*Client, error) { return DialContext(context.Background(), o) }
@@ -127,7 +134,11 @@ func DialContext(ctx context.Context, o Options) (*Client, error) {
 	sshConn, channels, requests, err := ssh.NewClientConn(raw, address, &ssh.ClientConfig{
 		User: user, Auth: []ssh.AuthMethod{auth},
 		HostKeyCallback: func(host string, remote net.Addr, key ssh.PublicKey) error {
-			return pause(func() error { return check(ctx, host, remote, key) })
+			if err := pause(func() error { return check(ctx, host, remote, key) }); err != nil {
+				return err
+			}
+			c.hostFingerprint.Store(ssh.FingerprintSHA256(key))
+			return nil
 		},
 	})
 	handshaking.Store(false)

@@ -98,6 +98,7 @@ func (a *app) release(tab *sessionTab) {
 		tab.transport = nil
 	}
 	tab.client = nil
+	a.textDisconnected(tab)
 }
 
 func (a *app) disconnect(tab *sessionTab) {
@@ -286,6 +287,7 @@ func (a *app) startConnection(tab *sessionTab, retryOnly bool) {
 				tab.status = "已断开"
 			default:
 				a.resolveTransfers(pending, transport, nil)
+				a.textReconnected(tab)
 			}
 		})
 	}()

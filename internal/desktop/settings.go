@@ -42,6 +42,7 @@ func preparePreferences(p library.Preferences) (*preparedPreferences, error) {
 func (a *app) applyPreferences(next *preparedPreferences, resetTabs bool) {
 	p := next.prefs
 	a.preferences, a.highlightRules = p, next.rules
+	a.texts.refresh()
 	for _, tab := range a.tabs {
 		if tab.highlight != nil {
 			tab.highlight.SetRules(next.rules)

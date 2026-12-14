@@ -1,4 +1,4 @@
-param([switch]$SkipBuild, [string]$BuildDirectory = 'build/p4', [switch]$TransferPickers, [switch]$LargeDirectory, [switch]$NarrowColumns, [switch]$RefreshChecks, [switch]$QueueChecks)
+param([switch]$SkipBuild, [string]$BuildDirectory = 'build/p4', [switch]$TransferPickers, [switch]$LargeDirectory, [switch]$NarrowColumns, [switch]$RefreshChecks, [switch]$QueueChecks, [switch]$EditorChecks)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . "$PSScriptRoot/ui-helpers.ps1"
@@ -78,6 +78,7 @@ public static class FixtureUploadPicker {
         $start.ArgumentList.Add('-sftp-list-delay'); $start.ArgumentList.Add('3s')
     } elseif ($TransferPickers) { $start.ArgumentList.Add('-sftp-delay'); $start.ArgumentList.Add('30ms') }
     if ($QueueChecks) { $start.ArgumentList.Add('-handshake-delay'); $start.ArgumentList.Add('3s') }
+    if ($EditorChecks) { $start.ArgumentList.Add('-sftp-delay'); $start.ArgumentList.Add('550ms') }
     $serverProcess = [Diagnostics.Process]::Start($start)
     $timer = [Diagnostics.Stopwatch]::StartNew()
     while (!(Test-Path (Join-Path $fixtureDir 'server.json'))) {
@@ -91,6 +92,10 @@ public static class FixtureUploadPicker {
         [IO.File]::WriteAllText((Join-Path $remoteRoot 'slow/arrived.txt'), 'navigation target')
     }
     'Remote 中文' | Set-Content -Encoding utf8 (Join-Path $remoteRoot '远程.txt')
+    if ($EditorChecks) {
+        $nginx = Join-Path $remoteRoot 'nginx.conf'
+        [IO.File]::WriteAllText($nginx, "server {`n    listen 8080; # 中文`n}")
+    }
     $sortDir = Join-Path $remoteRoot 'sorting'
     New-Item -ItemType Directory $sortDir | Out-Null
     foreach ($item in @(@{name='Alpha.txt';size=30;minutes=3},@{name='beta.txt';size=10;minutes=1},@{name='中文.txt';size=20;minutes=2})) {
@@ -139,6 +144,94 @@ public static class FixtureUploadPicker {
     if ($stats.sftp_requests -ne 0) { throw 'SSH-only connection opened SFTP' }
     UI press key=toggle-files --settle | Out-Null
     Wait-Text '远程.txt'
+    if ($EditorChecks) {
+        function Get-FilePoint([string]$name) {
+            # The center of a horizontally scrollable row can be outside the visible panel.
+            $line = (Snapshot) -split "`n" | Where-Object { $_.Contains('"' + $name + '"') -and $_.Contains('key=remote-entry-') } | Select-Object -First 1
+            if ($line -notmatch 'bounds=([\d.]+),([\d.]+),[\d.]+x([\d.]+)') { throw "Missing row for $name" }
+            return @([int]([double]$Matches[1]+28),[int]([double]$Matches[2]+[double]$Matches[3]/2))
+        }
+        $point = Get-FilePoint 'nginx.conf'
+        UI click $point[0] $point[1] --clicks 2 --settle | Out-Null
+        UI window w2 | Out-Null
+        Wait-Text '已保存'
+        if ((Snapshot) -notmatch 'value="Nginx" key=file-language') { throw 'Nginx language not detected' }
+        UI screenshot (Join-Path $directory 'editor.png') | Out-Null
+        UI key Ctrl+A | Out-Null
+        UI type 'listen 9090;' --settle | Out-Null
+        Wait-Text '未保存'
+        UI key Ctrl+S | Out-Null
+        UI type ' # later' --settle | Out-Null
+        Wait-Text '未保存'
+        if ([IO.File]::ReadAllText($nginx) -ne 'listen 9090;') { throw 'Saving editor content failed' }
+        UI key Ctrl+A | Out-Null
+        UI type 'listen 8081;' --settle | Out-Null
+        [IO.File]::WriteAllText($nginx, 'listen 8082;')
+        UI press key=save-file --settle | Out-Null
+        Wait-Text '覆盖远端'
+        UI screenshot (Join-Path $directory 'diff.png') | Out-Null
+        [IO.File]::WriteAllText($nginx, 'listen 8083;')
+        UI press key=overwrite-file --settle | Out-Null
+        Wait-Text '覆盖远端'
+        if ([IO.File]::ReadAllText($nginx) -ne 'listen 8083;') { throw 'Stale overwrite confirmation' }
+        UI press key=overwrite-file --settle | Out-Null
+        Wait-Text '已保存'
+        if ([IO.File]::ReadAllText($nginx) -ne 'listen 8081;') { throw 'Confirmed overwrite failed' }
+        UI window w1 | Out-Null
+        $other = [regex]::Match((Snapshot), '(?m)^\s*(@e\d+) \[button\] "远程.txt".*key=remote-entry-').Groups[1].Value
+        if ($NarrowColumns) {
+            UI focus $other --settle | Out-Null
+            UI key Enter --settle | Out-Null
+        } else {
+            Entry-Menu '远程.txt' 'file-edit'
+        }
+        UI window w2 | Out-Null
+        Wait-Text '编辑 远程.txt'
+        UI key Ctrl+A | Out-Null
+        UI type '草稿' --settle | Out-Null
+        UI window w1 | Out-Null
+        $other = [regex]::Match((Snapshot), '(?m)^\s*(@e\d+) \[button\] "远程.txt".*key=remote-entry-').Groups[1].Value
+        UI focus $other --settle | Out-Null
+        UI key Enter --settle | Out-Null
+        UI window w2 | Out-Null
+        if ((Snapshot) -notmatch 'value="草稿"' -or (Snapshot).Contains('focus-file-3')) { throw 'Draft lost on reopen' }
+        UI window w1 | Out-Null
+        UI press key=disconnect-session --settle | Out-Null
+        UI window w2 | Out-Null
+        Wait-Text '已断开，重连后可保存'
+        UI window w1 | Out-Null
+        UI press key=connect-pending --settle | Out-Null
+        Wait-Text '本地 SFTP · 已连接'
+        UI window w2 | Out-Null
+        Wait-Text '未保存'
+        UI key Ctrl+W --settle | Out-Null
+        Wait-Text '保存文件修改？'
+        UI press key=cancel-close-files --settle | Out-Null
+        UI press key=focus-file-1 --settle | Out-Null
+        UI key Ctrl+A | Out-Null
+        UI type 'listen 8084;' --settle | Out-Null
+        UI window w1 | Out-Null
+        UI press key=window-close --settle | Out-Null
+        Wait-Text '退出 SSHub？'
+        $quit = [regex]::Match((Snapshot), '(?m)^\s*(@e\d+) \[button\] "断开并退出"').Groups[1].Value
+        UI press $quit --settle | Out-Null
+        UI window w2 | Out-Null
+        Wait-Text '全部保存'
+        UI press key=cancel-close-files --settle | Out-Null
+        Wait-Text '未保存'
+        UI window w1 | Out-Null
+        UI press key=window-close --settle | Out-Null
+        Wait-Text '退出 SSHub？'
+        $quit = [regex]::Match((Snapshot), '(?m)^\s*(@e\d+) \[button\] "断开并退出"').Groups[1].Value
+        UI press $quit --settle | Out-Null
+        UI window w2 | Out-Null
+        Wait-Text '全部保存'
+        UI press key=save-files | Out-Null
+        if (!$appProcess.WaitForExit(8000) -or $appProcess.ExitCode -ne 0) { throw 'Failed to close after saving' }
+        if ([IO.File]::ReadAllText($nginx) -ne 'listen 8084;' -or [IO.File]::ReadAllText((Join-Path $remoteRoot '远程.txt')) -ne '草稿') { throw 'Save all failed' }
+        Write-Output "PASS: remote editor $directory"
+        return
+    }
     Start-Sleep -Milliseconds 1200
     $before = (Get-Content -Raw (Join-Path $fixtureDir 'stats.json') | ConvertFrom-Json).sftp_requests
     if ($before -lt 1) { throw 'Opening file panel did not initialize SFTP' }

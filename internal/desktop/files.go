@@ -161,8 +161,14 @@ func (a *app) files(c *ui.Context) {
 						if row.Hovered() {
 							row.Background(t.SurfaceHover)
 						}
-						if row.DoubleClicked() && entry.IsDir() {
-							a.browse(tab, tab.files.navigate(target))
+						if row.DoubleClicked() || row.Shortcut(0, ui.KeyEnter) {
+							if entry.IsDir() {
+								a.browse(tab, tab.files.navigate(target))
+							} else if entry.Mode().IsRegular() {
+								a.openText(tab, target)
+							} else {
+								a.actionError = "不能编辑符号链接或特殊文件"
+							}
 						}
 					}).Grow(1).FillWidth().Background(t.Background).Radius(6).ContextMenu(func(m *ui.Menu) { a.directoryMenu(m, tab) }).Children(func() {
 						if !tab.files.loading && tab.files.err == "" && len(entries) == 0 {
@@ -210,6 +216,9 @@ func (a *app) directoryMenu(m *ui.Menu, tab *sessionTab) {
 }
 
 func (a *app) entryMenu(m *ui.Menu, tab *sessionTab, target string, info os.FileInfo) {
+	if info.Mode().IsRegular() && m.Item("编辑").ID("file-edit").Chosen() {
+		a.openText(tab, target)
+	}
 	if m.Item("cd 到此目录").ID("file-cd").Disabled(tab.term == nil).Chosen() {
 		dir := path.Dir(target)
 		if info.IsDir() {

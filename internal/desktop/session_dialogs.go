@@ -18,12 +18,15 @@ func (a *app) sessionDialogs(c *ui.Context) {
 	if a.hasTabTransfers(a.closeTabID) {
 		choice := ui.AlertDialog(c.Key("close-session-confirm"), &a.confirmCloseTab, "关闭终端会话？", "该会话有未完成传输。可以只关闭终端并继续传输，或取消传输后关闭。", "返回", "关闭终端并继续传输", "取消传输并关闭")
 		if choice > 0 {
-			if choice == 2 {
-				a.cancelTransfers(a.closeTabID)
-			} else if tab := a.tabByID(a.closeTabID); tab != nil && a.queue.dependsOn(tab.pending) {
-				tab.pending.detached.Store(true)
-			}
-			a.removeTab(a.closeTabID)
+			key := a.closeTabID
+			a.closeSessionFiles(key, func() {
+				if choice == 2 {
+					a.cancelTransfers(key)
+				} else if tab := a.tabByID(key); tab != nil && a.queue.dependsOn(tab.pending) {
+					tab.pending.detached.Store(true)
+				}
+				a.finishRemoveTab(key)
+			})
 		}
 	} else {
 		a.closeSessionDialog(c)

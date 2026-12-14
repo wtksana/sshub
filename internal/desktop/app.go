@@ -64,6 +64,7 @@ type app struct {
 	notice                               string
 	queue                                transferQueue
 	fileEdit                             *fileEditor
+	texts                                textWindow
 	workCtx                              context.Context
 	workCancel                           context.CancelFunc
 }

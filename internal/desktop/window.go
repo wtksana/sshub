@@ -71,6 +71,14 @@ func Run(dir string) error {
 					}
 				}
 			}
+			if len(a.texts.docs) > 0 {
+				e.PreventDefault()
+				a.allowQuit = false
+				a.closeTexts(a.texts.docs, func() {
+					a.allowQuit = true
+					a.win.Close()
+				})
+			}
 		})
 	})
 	return mygo.App.Run()
