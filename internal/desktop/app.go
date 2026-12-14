@@ -27,7 +27,7 @@ type app struct {
 	historySplit                         float32
 	historyDone                          chan struct{}
 	clearHistory                         *sessionTab
-	sendCommand                          *commandConfirmation
+	pendingCommand                       *commandConfirmation
 	hideLeft, hideRight                  bool
 	editing, deleting                    bool
 	editGeneration                       int
@@ -155,15 +155,10 @@ func (a *app) openTab(p library.Profile) *sessionTab {
 		return nil
 	}
 	a.refresh()
-	id, err := a.layout.Add(p.ID)
-	if err != nil {
-		a.actionError = err.Error()
+	tab := a.newTab(0, p)
+	if !a.addTab(tab) {
 		return nil
 	}
-	tab := a.newTab(id, p)
-	a.setDefaultFontSize(id)
-	a.tabs = append(a.tabs, tab)
-	a.checkCommandConfirmation()
 	a.actionError = ""
 	return tab
 }

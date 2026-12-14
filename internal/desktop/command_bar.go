@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
 	"sshub/internal/library"
 )
@@ -15,82 +14,15 @@ type commandBar struct {
 	pick                              int
 }
 
-type commandConfirmation struct {
-	tab                                  *sessionTab
-	term                                 *terminal.Terminal
-	attempt, pane                        int
-	text                                 string
-	emptyPrompt, skipHistory, clearDraft bool
-}
-
-func (tab *sessionTab) online() bool {
-	if tab.term == nil || tab.status != "已连接" {
-		return false
-	}
-	select {
-	case <-tab.term.Done():
-		return false
-	default:
-		return true
-	}
-}
-
 func (a *app) openCommandBar(tab *sessionTab) {
-	if tab.online() && a.layout.Activate(tab.key) {
-		a.checkCommandConfirmation()
+	if tab.online() && a.activateTab(tab.key) {
 		tab.command.open, tab.command.focus = true, true
 	}
 }
 
-func (a *app) checkCommandConfirmation() {
-	if p := a.sendCommand; p != nil && !a.commandTargetValid(p) {
-		a.sendCommand = nil
-	}
-}
-
-func (a *app) commandTargetValid(p *commandConfirmation) bool {
-	return a.activeTab() == p.tab && a.layout.ActivePane == p.pane && p.tab.attempt == p.attempt && p.tab.term == p.term && p.tab.online()
-}
-
-func (a *app) submitCommand(tab *sessionTab, text string, clearDraft bool) bool {
-	p := &commandConfirmation{
-		tab: tab, term: tab.term, attempt: tab.attempt, pane: a.layout.ActivePane,
-		text: text, skipHistory: tab.command.skipHistory, clearDraft: clearDraft,
-	}
-	if !tab.command.confirm {
-		return a.sendTerminalCommand(p)
-	}
-	if a.commandTargetValid(p) && library.ValidateCommand(text) == nil {
-		a.sendCommand = p
-	}
-	return false
-}
-
-func (a *app) sendTerminalCommand(p *commandConfirmation) bool {
-	if !a.commandTargetValid(p) || library.ValidateCommand(p.text) != nil {
-		return false
-	}
-	profile := p.tab.profile
-	record := !p.skipHistory && a.historyProfileExists(profile)
-	if record && a.historyDone != nil {
-		a.actionError = "正在保存本机历史，请稍后再发送"
-		return false
-	}
-	// Send queues input to the existing PTY; it does not report execution.
-	p.term.Send([]byte(p.text + "\r"))
-	if p.clearDraft {
-		p.tab.command.text = ""
-	}
-	a.terminalFocus = p.tab.key
-	if record {
-		a.saveCommandHistory(func() error { return a.store.RecordCommand(profile, p.text) }, "命令已提交发送，但本机历史未保存：")
-	}
-	return true
-}
-
 func (a *app) commandDialog(c *ui.Context) {
-	a.checkCommandConfirmation()
-	p := a.sendCommand
+	a.invalidateStaleCommand()
+	p := a.pendingCommand
 	if p == nil {
 		return
 	}
@@ -104,16 +36,14 @@ func (a *app) commandDialog(c *ui.Context) {
 		ui.Text(c, "请先查看终端。应用无法判断远端是否正在运行程序，也不会清除现有输入。").TextColor(c.Theme().TextMuted).Wrap()
 		ui.Checkbox(c.Key("command-empty-prompt"), &p.emptyPrompt, "我确认终端停在空的 shell 提示符")
 		ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Wrap().Children(func() {
-			ui.Button(c.Key("command-cancel"), "取消").OnClick(func() { a.sendCommand = nil })
-			ui.PrimaryButton(c.Key("command-send"), "确认发送").Disabled(!p.emptyPrompt || !p.skipHistory && a.historyDone != nil && a.historyProfileExists(p.tab.profile)).OnClick(func() {
-				if a.sendCommand == p && p.emptyPrompt && a.sendTerminalCommand(p) {
-					a.sendCommand = nil
-				}
+			ui.Button(c.Key("command-cancel"), "取消").OnClick(func() { a.cancelCommand(p) })
+			ui.PrimaryButton(c.Key("command-send"), "确认发送").Disabled(!p.emptyPrompt || a.commandHistoryBusy(p)).OnClick(func() {
+				a.confirmCommand(p)
 			})
 		})
 	})
 	if !open {
-		a.sendCommand = nil
+		a.cancelCommand(p)
 	}
 }
 

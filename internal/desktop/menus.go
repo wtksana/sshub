@@ -41,11 +41,11 @@ func (a *app) profileMenu(m *ui.Menu, p library.Profile) {
 
 func (a *app) paneMenu(m *ui.Menu, pane *layout.Node, tab *sessionTab) {
 	activate := func() {
-		a.layout.ActivePane = pane.ID
 		if tab != nil {
-			a.layout.Activate(tab.key)
+			a.activateTab(tab.key)
+		} else {
+			a.activatePane(pane.ID)
 		}
-		a.checkCommandConfirmation()
 	}
 	if tab != nil {
 		switch tab.status {
@@ -105,7 +105,7 @@ func (a *app) paneMenu(m *ui.Menu, pane *layout.Node, tab *sessionTab) {
 		a.layoutActions = append(a.layoutActions, func() { activate(); a.moveTab() })
 	}
 	if m.Item("合并窗格").ID("merge-pane").Disabled(len(a.layout.Panes()) < 2).Chosen() {
-		a.layoutActions = append(a.layoutActions, func() { activate(); a.layout.Merge() })
+		a.layoutActions = append(a.layoutActions, func() { activate(); a.mergePane() })
 	}
 	if tab != nil {
 		m.Separator()

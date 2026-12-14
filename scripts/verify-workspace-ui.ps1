@@ -148,6 +148,7 @@ try {
     UI screenshot (Join-Path $directory 'command-bar.png') | Out-Null
     UI click "key=command-text-$id" --settle | Out-Null
     Invoke-RawUI key Alt+Enter --settle | Out-Null
+    UI press key=command-empty-prompt --settle | Out-Null
     UI press key=command-cancel --settle | Out-Null
     if ((Read-ShellInput) -cne $before) { throw 'Local search, invalid draft or cancellation sent terminal input' }
     UI press "key=command-submit-$id" --settle | Out-Null
@@ -346,6 +347,17 @@ try {
     UI fill "key=terminal-query-$($tabs[1].id)" 'local SSH fixture ready' --settle | Out-Null
     Wait-Text '1 / 1 处匹配'
     UI press "key=search-close-$($tabs[1].id)" --settle | Out-Null
+    UI press key=terminal-command-bar --settle | Out-Null
+    $reconnected = Snapshot
+    if ($reconnected -match 'key=command-send\b|STALE_CONFIRMATION.*key=history-row-' -or
+        $reconnected -notmatch ('value="echo STALE_CONFIRMATION".*key=command-text-' + $id + '\b')) {
+        throw 'Reconnection lost the draft, recorded it or restored its confirmation'
+    }
+    UI press "key=command-submit-$id" --settle | Out-Null
+    if ((Snapshot) -notmatch 'key=command-send disabled') { throw 'Reconnection reused the old prompt acknowledgement' }
+    UI press key=command-cancel --settle | Out-Null
+    UI press "key=command-close-$id" --settle | Out-Null
+    Assert-ShellInput $before
     UI screenshot (Join-Path $directory 'after-close-and-merge.png') | Out-Null
     $before = Read-ShellInput
     UI key Tab Up Ctrl+R --settle | Out-Null

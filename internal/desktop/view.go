@@ -49,8 +49,7 @@ func (a *app) view(c *ui.Context) {
 	})
 	if a.focusedTerminal != a.lastFocusedTerminal {
 		if a.focusedTerminal != 0 {
-			a.layout.Activate(a.focusedTerminal)
-			a.checkCommandConfirmation()
+			a.activateTab(a.focusedTerminal)
 			c.After(time.Millisecond)
 		}
 		a.lastFocusedTerminal = a.focusedTerminal
@@ -62,7 +61,6 @@ func (a *app) view(c *ui.Context) {
 		a.layoutActions = nil
 		for _, action := range actions {
 			action()
-			a.checkCommandConfirmation()
 		}
 		c.After(time.Millisecond)
 	}

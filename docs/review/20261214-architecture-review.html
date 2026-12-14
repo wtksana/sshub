@@ -101,7 +101,7 @@ figure+figure figcaption,figure+figure figcaption span{color:var(--green)}
     <span>初审时近 60 次提交 · 触及次数 &nbsp; <code>session.go</code> 10 &nbsp; <code>view.go</code> 8 &nbsp; <code>settings.go</code> 8 &nbsp; <code>files.go</code> 6</span>
   </div>
   <nav aria-label="审阅目录">
-    <a href="#browse">01　文件面板 · 已完成</a><a href="#confirm">02　命令栏 · 讨论中</a><a href="#queue">03　传输队列</a><a href="#rules">04　日志高亮</a><a href="#top-recommendation">当前重点 ↓</a>
+    <a href="#browse">01　文件面板 · 已完成</a><a href="#confirm">02　命令栏 · 已完成</a><a href="#queue">03　传输队列</a><a href="#rules">04　日志高亮</a><a href="#top-recommendation">后续建议 ↓</a>
   </nav>
 </header>
 <section id="candidates">
@@ -110,7 +110,7 @@ figure+figure figcaption,figure+figure figcaption span{color:var(--green)}
     <h2><span class="num">01</span>文件面板优先完成用户的目录跳转</h2>
     <div class="tags"><span class="strong">已完成 · fe87a73</span><span class="strong">Strong</span><span>in-process</span></div>
   </div>
-  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/file_browser.go">desktop/file_browser.go:42–161</a> <a href="../../internal/desktop/files.go">desktop/files.go:18–90</a> <a href="../../internal/desktop/file_dialogs.go">desktop/file_dialogs.go:55–72</a> <a href="../../internal/desktop/transfers.go">desktop/transfers.go:143–229</a> <a href="../../internal/desktop/session.go">desktop/session.go:70–73</a></div>
+  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/file_browser.go">desktop/file_browser.go:42–161</a> <a href="../../internal/desktop/files.go">desktop/files.go:18–90</a> <a href="../../internal/desktop/file_dialogs.go">desktop/file_dialogs.go:55–72</a> <a href="../../internal/desktop/transfers.go">desktop/transfers.go:138–224</a> <a href="../../internal/desktop/session.go">desktop/session.go:69–72</a></div>
   <div class="charts grid gap-4">
     <figure>
       <figcaption><span>BEFORE</span>自动刷新可能取消跳转</figcaption>
@@ -166,9 +166,9 @@ figure+figure figcaption,figure+figure figcaption span{color:var(--green)}
 <article id="confirm">
   <div class="heading">
     <h2><span class="num">02</span>让待发送确认随目标切换立即失效</h2>
-    <div class="tags"><span>讨论中</span><span class="strong">Strong</span><span>in-process</span></div>
+    <div class="tags"><span class="strong">已完成</span><span class="strong">Strong</span><span>in-process</span></div>
   </div>
-  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/command_bar.go">desktop/command_bar.go:39–80,92</a> <a href="../../internal/desktop/workspace.go">desktop/workspace.go:36–37,76–77</a> <a href="../../internal/desktop/view.go">desktop/view.go:52–65</a> <a href="../../internal/desktop/menus.go">desktop/menus.go:44–48</a> <a href="../../internal/desktop/app.go">desktop/app.go:166</a> <a href="../../internal/desktop/terminal_tools.go">desktop/terminal_tools.go:36</a> <a href="../../internal/desktop/session.go">desktop/session.go:72</a> <a href="../../internal/desktop/transfers.go">desktop/transfers.go:133</a></div>
+  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/command_send.go">desktop/command_send.go:28–101</a> <a href="../../internal/desktop/workspace_actions.go">desktop/workspace_actions.go:10–85</a> <a href="../../internal/desktop/command_bar.go">desktop/command_bar.go:17–47</a> <a href="../../internal/desktop/session.go">desktop/session.go:69–72,128</a> <a href="../../internal/desktop/command_history.go">desktop/command_history.go:73–79</a></div>
   <div class="charts grid gap-4">
     <figure>
       <figcaption><span>BEFORE</span>8 个文件，11 处手动检查</figcaption>
@@ -190,7 +190,7 @@ flowchart TB
       </div>
     </figure>
     <figure>
-      <figcaption><span>AFTER</span>在目标变化处统一作废确认</figcaption>
+      <figcaption><span>AFTER</span>逐次核对目标，确认只生效一次</figcaption>
       <div class="art graph">
         <pre class="mermaid">
 flowchart TB
@@ -210,8 +210,8 @@ flowchart TB
     </figure>
   </div>
   <div class="copy">
-    <span class="key">问题</span><p>目标比对已集中，但 8 个文件仍要把握检查时机，现有测试切走再切回时还得手动调用 checkCommandConfirmation，无法证明真实入口一定会执行检查。</p>
-    <span class="key">方向</span><p>在 desktop 内让激活目标和终端会话代次的变化同步作废旧确认，保留发送前核对及原有 PTY，布局存储无需了解命令栏。</p>
+    <span class="key">原问题</span><p>8 个文件有 11 处手动检查。旧测试在切换标签后自行调用检查函数，无法发现真实入口漏掉检查的情况。</p>
+    <span class="key">已实施</span><p>每次布局操作和会话释放都核对发送目标。切走再返回会作废旧确认，重复选中原标签则保留。确认与取消只作用于当前提交，发送前再核对目标和文本。</p>
     <span class="key">删除检验</span><p>删掉检查函数会让各入口重复比较目标。把失效处理放在目标变化的 seam 上即可增加 depth，无需新增 adapter。</p>
   </div>
   <ul class="wins">
@@ -219,14 +219,14 @@ flowchart TB
     <li><b>leverage</b>命令栏与历史重发共用保护</li>
     <li><b>interface 测试</b>切走再切回，旧确认仍失效</li>
   </ul>
-  <div class="note"><a href="../../internal/desktop/command_bar_test.go">command_bar_test.go:28–43</a> 手动触发检查。保留 <a href="../../scripts/verify-workspace-ui.ps1">verify-workspace-ui.ps1:328–332</a> 的断线验证，按<a href="../specs/20261120-terminal-workflow/spec.md">终端工作流规格</a>补测切换窗格与标签，遵循 <a href="../adr/0003-send-command-bar-to-current-terminal.md">ADR 0003</a> 的显式发送约束。</div>
+  <div class="note"><a href="../../internal/desktop/command_send_test.go">Go 测试</a>通过，覆盖同帧切换、窗格移动与合并、过期回调和重复确认。<a href="../../scripts/verify-workspace-ui.ps1">窗口专项</a>核对了实际接收字节、断线失效与重连草稿，遵循 <a href="../adr/0003-send-command-bar-to-current-terminal.md">ADR 0003</a>。<a href="../verification/20261214-command-send.md">查看验证记录与未测项 ↗</a></div>
 </article>
 <article id="queue">
   <div class="heading">
     <h2><span class="num">03</span>让传输队列统一判断任务是否结束</h2>
     <div class="tags"><span class="worth">Worth exploring</span><span>in-process</span></div>
   </div>
-  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/transfers.go">desktop/transfers.go:34–86,143–220</a> <a href="../../internal/desktop/transfer_view.go">desktop/transfer_view.go:22–61</a> <a href="../../internal/desktop/file_dialogs.go">desktop/file_dialogs.go:137–138</a> <a href="../../internal/desktop/app.go">desktop/app.go:114–119</a> <a href="../../internal/desktop/session.go">desktop/session.go:116–123</a></div>
+  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/transfers.go">desktop/transfers.go:34–86,138–215</a> <a href="../../internal/desktop/transfer_view.go">desktop/transfer_view.go:22–61</a> <a href="../../internal/desktop/file_dialogs.go">desktop/file_dialogs.go:137–138</a> <a href="../../internal/desktop/app.go">desktop/app.go:114–119</a> <a href="../../internal/desktop/session.go">desktop/session.go:101–108</a></div>
   <div class="charts grid gap-4">
     <figure>
       <figcaption><span>BEFORE</span>多个入口各自推断任务状态</figcaption>
@@ -312,10 +312,10 @@ flowchart TB
 </article>
 </section>
 <section id="top-recommendation">
-  <div class="micro">TOP RECOMMENDATION &nbsp; / &nbsp; 当前重点</div>
-  <h2>02　集中处理命令栏的发送确认失效</h2>
-  <p>目前 8 个文件有 11 处手动检查。先验证「切走再切回」和「标签移到另一窗格」都能作废旧确认，再让命令栏与历史重发共用同一套保护。</p>
-  <a href="#confirm">查看目标变化与确认失效的关系 ↑</a>
+  <div class="micro">TOP RECOMMENDATION &nbsp; / &nbsp; 后续建议</div>
+  <h2>03　统一判断传输任务是否结束</h2>
+  <p>前两项已完成。建议接下来核对取消等待中的任务能否被清除或重试，以及关闭提示能否始终反映任务状态。</p>
+  <a href="#queue">查看传输队列的状态判断 ↑</a>
 </section>
 </main>
 </body>

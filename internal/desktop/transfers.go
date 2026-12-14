@@ -122,15 +122,10 @@ func (a *app) runTransfers() {
 func (a *app) retryTransfer(task *transferTask) {
 	tab := a.tabByID(task.tabID)
 	if tab == nil {
-		id, err := a.layout.Add(task.profile.ID)
-		if err != nil {
-			a.actionError = err.Error()
+		tab = &sessionTab{profile: task.profile, jump: task.jump, status: "待连接"}
+		if !a.addTab(tab) {
 			return
 		}
-		tab = &sessionTab{key: id, profile: task.profile, jump: task.jump, status: "待连接"}
-		a.setDefaultFontSize(id)
-		a.tabs = append(a.tabs, tab)
-		a.checkCommandConfirmation()
 	}
 	if tab.client != nil {
 		a.enqueue(tab, task.request, &transferBatch{})

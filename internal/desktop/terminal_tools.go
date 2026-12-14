@@ -30,10 +30,9 @@ func (a *app) zoom(tab *sessionTab, steps int, reset bool) {
 }
 
 func (a *app) openSearch(tab *sessionTab) {
-	if tab == nil || tab.term == nil || !a.layout.Activate(tab.key) {
+	if tab == nil || tab.term == nil || !a.activateTab(tab.key) {
 		return
 	}
-	a.checkCommandConfirmation()
 	tab.searchOpen, tab.searchFocus = true, true
 }
 

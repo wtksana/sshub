@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net"
-	"slices"
 	"strconv"
 	"time"
 
@@ -69,7 +68,7 @@ func busy(tab *sessionTab) bool { return tab.status == "连接中" || tab.status
 
 func (a *app) release(tab *sessionTab) {
 	tab.attempt++
-	a.checkCommandConfirmation()
+	a.invalidateStaleCommand()
 	tab.files.reset()
 	if tab.cancel != nil {
 		tab.cancel()
@@ -99,20 +98,6 @@ func (a *app) disconnect(tab *sessionTab) {
 	// Keep the emulator and its output until the user closes or reconnects.
 }
 
-func (a *app) removeTab(key int) {
-	for _, tab := range a.tabs {
-		if tab.key == key {
-			a.release(tab)
-			if tab.term != nil {
-				term := tab.term
-				go term.Close()
-			}
-		}
-	}
-	a.tabs = slices.DeleteFunc(a.tabs, func(v *sessionTab) bool { return v.key == key })
-	a.layout.Close(key)
-}
-
 func (a *app) requestClose(tab *sessionTab) {
 	if (busy(tab) && !a.preferences.SkipCloseConfirmation) || a.hasTabTransfers(tab.key) {
 		a.closeTabID, a.confirmCloseTab = tab.key, true
@@ -140,7 +125,7 @@ func (a *app) connect(tab *sessionTab) {
 	ctx, cancel := context.WithCancel(context.Background())
 	tab.cancel, tab.status, tab.err = cancel, "连接中", ""
 	tab.searchOpen, tab.searchFocus, tab.searchApplied = false, false, ""
-	tab.command = commandBar{confirm: true}
+	tab.command = commandBar{confirm: true, text: tab.command.text}
 	attempt := tab.attempt
 	prefs := a.preferences
 	fontSize := float32(prefs.FontSize)

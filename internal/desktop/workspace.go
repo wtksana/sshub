@@ -33,8 +33,7 @@ func (a *app) pane(c *ui.Context, pane *layout.Node) {
 		box.Current(ui.CurrentItem)
 	}
 	box.ObserveInput(func(ui.InputEvent) {
-		a.layout.ActivePane = pane.ID
-		a.checkCommandConfirmation()
+		a.activatePane(pane.ID)
 	})
 	box.ContextMenu(func(m *ui.Menu) { a.paneMenu(m, pane, a.tabByID(pane.Active)) })
 	box.Children(func() {
@@ -73,8 +72,7 @@ func (a *app) pane(c *ui.Context, pane *layout.Node) {
 								a.revealedTabs[pane.ID] = tab.key
 							}
 							b.OnClick(func() {
-								a.layout.Activate(tab.key)
-								a.checkCommandConfirmation()
+								a.activateTab(tab.key)
 								a.terminalFocus = tab.key
 							})
 							b.ContextMenu(func(m *ui.Menu) { a.paneMenu(m, pane, tab) })
@@ -132,31 +130,8 @@ func (a *app) pane(c *ui.Context, pane *layout.Node) {
 	})
 	if box.Shortcut(ui.Ctrl|ui.Shift, ui.KeyEnter) {
 		if tab := a.tabByID(pane.Active); tab != nil {
-			a.layout.Activate(tab.key)
+			a.activateTab(tab.key)
 			a.connect(tab)
-		}
-	}
-}
-
-func (a *app) splitPane(axis string) {
-	if err := a.layout.Split(axis); err != nil {
-		a.actionError = err.Error()
-	}
-}
-
-func (a *app) moveTab() {
-	tab := a.activeTab()
-	if tab == nil {
-		return
-	}
-	panes := a.layout.Panes()
-	for i, pane := range panes {
-		if pane.ID == a.layout.ActivePane {
-			if err := a.layout.Move(tab.key, panes[(i+1)%len(panes)].ID); err != nil {
-				a.actionError = err.Error()
-			}
-			a.terminalFocus = tab.key
-			return
 		}
 	}
 }
