@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>SSHub · 架构审阅 / 2026.12.14</title>
+<script async src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({
+    startOnLoad: true, securityLevel: 'strict', theme: 'base',
+    themeVariables: {
+      fontFamily: '"Microsoft YaHei",sans-serif', fontSize: '14px',
+      primaryColor: '#ffffff', primaryTextColor: '#162e32', primaryBorderColor: '#829d98',
+      lineColor: '#658782', edgeLabelBackground: '#f5f8f7'
+    },
+    flowchart: {htmlLabels:false, nodeSpacing:16, rankSpacing:30, padding:12, curve:'linear'}
+  });
+</script>
+<style>
+:root{--ink:#132c30;--green:#056c54;--muted:#51676a;--rule:#cddad7;--red:#b33630;--pale:#f3f7f5;--mono:Consolas,"Microsoft YaHei",monospace}
+*{box-sizing:border-box}
+body{margin:0;background:#fbfbf8;color:var(--ink);font:15px/1.75 "Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+main{max-width:1120px;margin:auto;padding:44px 34px 72px}
+h1,h2,p,figure,pre,ul{margin:0}
+main h1,main h2{line-height:1.28;font-weight:700;letter-spacing:-.025em}
+main h1{font-size:clamp(34px,5vw,58px);margin:16px 0}
+main h2{font-size:clamp(23px,3vw,31px)}
+a{color:inherit;text-decoration:none}a:hover,a:focus-visible{text-decoration:underline;text-underline-offset:4px}
+header{border-top:4px solid var(--ink);padding-top:13px}
+.meta,.legend,nav,.heading,.tags,.files,.pair,.bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.meta,.heading{justify-content:space-between}
+.meta,.micro,figcaption,.num,.tags,.files,code,.key{font:13px/1.6 var(--mono)}
+.meta,.micro,.num,.key{color:var(--green);font-weight:700;letter-spacing:.07em}
+.meta span:last-child,.legend,.files,.note,.sub{color:var(--muted)}
+.legend,nav{font-size:13px;gap:8px 22px}
+.legend i{display:inline-block;vertical-align:middle;margin-right:7px;width:20px;height:12px;border:1px solid var(--muted)}
+.legend .dash{height:0;border:0;border-top:2px dashed #81938e}
+.legend .solid{background:var(--ink)}
+.risk{color:var(--red)}.legend b{font-size:18px;margin-right:6px}
+nav{margin:18px 0 28px;padding:12px 0;border-block:1px solid var(--rule);font-weight:600}
+nav a:last-child{margin-left:auto;color:var(--green)}
+article{scroll-margin-top:18px;background:white;border:1px solid var(--rule);border-radius:14px;padding:clamp(16px,3vw,32px);margin-bottom:34px}
+.num{margin-right:12px;font-size:.72em;vertical-align:middle}
+.tags{font-size:12px;gap:6px}
+.tags span{border-radius:5px;padding:3px 9px;background:#edf1f2;color:#465e63}
+.tags .strong{background:#dcf5e9;color:#006046;font-weight:bold}
+.tags .worth{background:#fff0cc;color:#88510b;font-weight:bold}
+.files{margin:12px 0 18px;gap:2px 15px;overflow-wrap:anywhere}
+.files a{border-bottom:1px dotted #a2b4af}
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+figure{display:flex;flex-direction:column;border:1px solid #dce5e2;background:#f6f8f7;border-radius:10px;overflow:hidden}
+figure+figure{background:#eef7f2;border-color:#c9e2d5}
+figcaption{padding:13px 17px 0;font-weight:bold;font-size:14px}
+figcaption span{letter-spacing:.1em;font-size:11px;margin-right:10px;color:var(--muted)}
+figure+figure figcaption,figure+figure figcaption span{color:var(--green)}
+.art{display:flex;flex-direction:column;justify-content:center;padding:12px 19px 18px;min-height:260px;gap:10px;font-size:14px;text-align:center}
+.timeline{width:100%;height:auto;display:block;font-family:"Microsoft YaHei",sans-serif}
+.box,.deep{padding:9px 8px;background:white;border:1px solid #9aafaa;border-radius:6px;line-height:1.55}
+.deep{background:var(--ink);color:#fff;border:3px solid var(--ink);padding:14px 10px;font-weight:600}
+.deep small{display:block;color:#c5e8d9;margin-top:6px;font-weight:400;font-size:13px}
+.pair{flex-wrap:nowrap;gap:7px}.pair>*{flex:1}
+.seam{display:flex;align-items:center;gap:9px;color:var(--muted);font:12px/1.5 var(--mono)}
+.seam:before,.seam:after{content:"";flex:1;border-top:1px dashed #819a91}
+.graph{position:relative}
+.graph pre{position:absolute;inset:12px;visibility:hidden;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.graph pre:has(>svg:not([aria-roledescription="error"])){visibility:visible}
+.graph pre:has(>svg:not([aria-roledescription="error"]))+.fallback{display:none}
+.graph pre svg{max-height:100%;width:100%}
+.fallback{display:grid;gap:8px;align-content:center}
+.bar{height:36px;gap:0;overflow:hidden;border-radius:5px;background:#dce6e2;font:13px var(--mono)}
+.bar b{background:var(--ink);color:white;width:13.5742%;line-height:36px}
+.bar span{flex:1}
+.sub{font-size:13px}
+.copy{margin-top:20px;display:grid;grid-template-columns:4.6em 1fr;gap:8px 0}
+.key{letter-spacing:0;line-height:2}
+.wins{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:15px 0;margin:18px 0 0;border-top:1px solid var(--rule)}
+.wins li{font-size:14px}.wins b{display:block;color:var(--green);font:600 13px/1.8 var(--mono)}
+.note{font-size:13px;overflow-wrap:anywhere}.note a{text-decoration:underline;text-decoration-color:#a0b3af;text-underline-offset:3px}
+#top-recommendation{border-radius:14px;color:white;background:var(--ink);padding:32px}
+#top-recommendation .micro,#top-recommendation a{color:#99e8c8}
+#top-recommendation h2{margin:9px 0}#top-recommendation a{display:inline-block;margin-top:16px}
+@media(max-width:760px){
+  main{padding:24px 12px 36px}.charts,.wins{grid-template-columns:1fr}
+  .art{padding:10px 12px 16px;min-height:0}.graph{min-height:225px}
+  .wins b{display:inline-block;min-width:85px}.copy{display:block}.key{display:block;margin-top:9px}
+  nav a:last-child{margin:0}.tags{margin-top:3px}.files{font-size:12px}.art,.pair{font-size:13px}
+  #top-recommendation{padding:22px}
+}
+@media print{body{print-color-adjust:exact}main{padding:0}article,#top-recommendation{break-inside:avoid}nav{display:none}}
+</style>
+</head>
+<body>
+<main class="mx-auto">
+<header>
+  <div class="meta"><span>SSHUB &nbsp; / &nbsp; ARCHITECTURE REVIEW</span><span>2026.12.14 &nbsp; · &nbsp; 3e633cc … 693c682</span></div>
+  <h1>SSHub <span style="color:var(--green)">架构审阅</span></h1>
+  <div class="legend">
+    <span><i></i>module</span><span><i class="dash"></i>seam</span><span><b class="risk">→</b>规则外泄</span><span><i class="solid"></i>deep module</span>
+    <span>初审时近 60 次提交 · 触及次数 &nbsp; <code>session.go</code> 10 &nbsp; <code>view.go</code> 8 &nbsp; <code>settings.go</code> 8 &nbsp; <code>files.go</code> 6</span>
+  </div>
+  <nav aria-label="审阅目录">
+    <a href="#browse">01　文件面板 · 已完成</a><a href="#confirm">02　命令栏 · 讨论中</a><a href="#queue">03　传输队列</a><a href="#rules">04　日志高亮</a><a href="#top-recommendation">当前重点 ↓</a>
+  </nav>
+</header>
+<section id="candidates">
+<article id="browse">
+  <div class="heading">
+    <h2><span class="num">01</span>文件面板优先完成用户的目录跳转</h2>
+    <div class="tags"><span class="strong">已完成 · fe87a73</span><span class="strong">Strong</span><span>in-process</span></div>
+  </div>
+  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/file_browser.go">desktop/file_browser.go:42–161</a> <a href="../../internal/desktop/files.go">desktop/files.go:18–90</a> <a href="../../internal/desktop/file_dialogs.go">desktop/file_dialogs.go:55–72</a> <a href="../../internal/desktop/transfers.go">desktop/transfers.go:143–229</a> <a href="../../internal/desktop/session.go">desktop/session.go:70–73</a></div>
+  <div class="charts grid gap-4">
+    <figure>
+      <figcaption><span>BEFORE</span>自动刷新可能取消跳转</figcaption>
+      <div class="art">
+        <svg class="timeline" role="img" aria-label="任务结束后按旧路径刷新 A，可能打断跳转 B" viewBox="0 0 416 210">
+          <g fill="#526862" font-size="13"><text x="10" y="19">当前目录 A</text><text x="155" y="19">任务结束</text><text x="353" y="19">结果</text></g>
+          <path d="M12 33H403M397 28l6 5-6 5" fill="none" stroke="#8b9f9b"/>
+          <path d="M181 31V198" stroke="#809691" stroke-dasharray="4 5"/>
+          <rect x="12" y="54" width="159" height="42" rx="6" fill="white" stroke="#749389"/>
+          <text x="29" y="81" font-size="16" fill="#132c30">正在打开 B</text>
+          <path d="M174 65l17 20m0-20-17 20M235 128Q235 100 194 87l4 9m-4-9 11-3" fill="none" stroke="#b33630" stroke-width="2.5"/>
+          <text x="208" y="72" font-size="15" fill="#b33630">取消 B</text>
+          <rect x="191" y="129" width="141" height="42" rx="6" fill="white" stroke="#b33630"/>
+          <text x="262" y="155" text-anchor="middle" font-size="15" fill="#b33630">按旧路径刷新 A</text>
+          <rect x="341" y="129" width="62" height="42" rx="6" fill="white" stroke="#b33630"/>
+          <text x="372" y="157" font-size="19" text-anchor="middle" fill="#b33630">A</text>
+          <text x="13" y="155" font-size="14" fill="#526862">最后成功的路径仍为 A</text>
+          <text x="13" y="197" font-size="13" fill="#526862">旧逻辑推演 · 假设刷新 A 成功</text>
+        </svg>
+      </div>
+    </figure>
+    <figure>
+      <figcaption><span>AFTER</span>已验证 · 上传完成后仍到达 B</figcaption>
+      <div class="art">
+        <svg class="timeline" role="img" aria-label="保留跳转 B，待浏览完成后再判断是否刷新" viewBox="0 0 416 210">
+          <g fill="#526862" font-size="13"><text x="10" y="19">当前目录 A</text><text x="155" y="19">任务结束</text><text x="353" y="19">结果</text></g>
+          <path d="M12 33H403M397 28l6 5-6 5" fill="none" stroke="#8b9f9b"/>
+          <path d="M181 31V198" stroke="#809691" stroke-dasharray="4 5"/>
+          <rect x="12" y="54" width="285" height="42" rx="6" fill="white" stroke="#749389"/>
+          <text x="29" y="81" font-size="16" fill="#132c30">正在打开 B</text>
+          <path d="M298 75H337l-6-5m6 5-6 5" fill="none" stroke="#056c54" stroke-width="2"/>
+          <rect x="341" y="54" width="62" height="42" rx="6" fill="#056c54"/>
+          <text x="372" y="82" font-size="19" text-anchor="middle" fill="white">B</text>
+          <rect x="12" y="121" width="391" height="76" rx="7" fill="#132c30"/>
+          <text x="207" y="150" text-anchor="middle" font-size="16" fill="white">文件面板 module · 保留用户跳转</text>
+          <text x="207" y="177" text-anchor="middle" font-size="14" fill="#bee9d7">核对终端会话，待 B 返回再决定刷新</text>
+        </svg>
+      </div>
+    </figure>
+  </div>
+  <div class="copy">
+    <span class="key">原问题</span><p>目录 B 返回前，旧逻辑可能用上次成功的路径 A 刷新，取消用户的跳转。连接标签重连后，旧任务也可能触发新会话的目录读取。</p>
+    <span class="key">已实施</span><p>文件面板 module 核对原终端会话，按跳转后实际显示的目录决定是否补刷。可见时合并 250 ms 内的变化，持续变化最多等 1 秒，已有读取完成后再补刷。隐藏面板或切到后台时延迟刷新，下载不触发远端刷新。</p>
+    <span class="key">删除检验</span><p>去掉这处判断，文件操作与传输任务的回调都要知道何时可以取消浏览。将 seam 放在刷新决策处，沿用现有 SFTP adapter。</p>
+  </div>
+  <ul class="wins">
+    <li><b>locality</b>集中管理路径、代次与取消顺序</li>
+    <li><b>leverage</b>两类完成回调共用刷新规则</li>
+    <li><b>interface 测试</b>跳转到 B，旧会话不触发新请求</li>
+  </ul>
+  <div class="note"><a href="../../scripts/verify-sftp-ui.ps1">Windows 窗口专项</a>通过，覆盖上传期间跳转、路径草稿保护和隐藏后补刷。<a href="../../internal/desktop/file_browser_test.go">Go 测试</a>覆盖旧会话隔离、乱序返回、合并及失败恢复。<a href="../verification/20261214-file-browser.md">查看验证记录与未测项 ↗</a></div>
+</article>
+<article id="confirm">
+  <div class="heading">
+    <h2><span class="num">02</span>让待发送确认随目标切换立即失效</h2>
+    <div class="tags"><span>讨论中</span><span class="strong">Strong</span><span>in-process</span></div>
+  </div>
+  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/command_bar.go">desktop/command_bar.go:39–80,92</a> <a href="../../internal/desktop/workspace.go">desktop/workspace.go:36–37,76–77</a> <a href="../../internal/desktop/view.go">desktop/view.go:52–65</a> <a href="../../internal/desktop/menus.go">desktop/menus.go:44–48</a> <a href="../../internal/desktop/app.go">desktop/app.go:166</a> <a href="../../internal/desktop/terminal_tools.go">desktop/terminal_tools.go:36</a> <a href="../../internal/desktop/session.go">desktop/session.go:72</a> <a href="../../internal/desktop/transfers.go">desktop/transfers.go:133</a></div>
+  <div class="charts grid gap-4">
+    <figure>
+      <figcaption><span>BEFORE</span>8 个文件，11 处手动检查</figcaption>
+      <div class="art graph">
+        <pre class="mermaid">
+flowchart TB
+  A["连接标签"] -.-> D
+  B["终端窗格"] -.-> D
+  C["终端会话"] -.-> D
+  D["各入口记得调用失效检查"]
+  D --> E["发送前再次核对目标"]
+  linkStyle 0,1,2 stroke:#b33630,stroke-width:2px
+        </pre>
+        <div class="fallback">
+          <div class="pair"><div class="box">连接标签</div><div class="box">终端窗格</div><div class="box">终端会话</div></div>
+          <div class="risk">↓　各入口手动调用　↓</div><div class="box">检查确认是否失效</div>
+          <div>↓　发送前再次核对目标</div>
+        </div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption><span>AFTER</span>在目标变化处统一作废确认</figcaption>
+      <div class="art graph">
+        <pre class="mermaid">
+flowchart TB
+  A["连接标签"] --> D
+  B["终端窗格"] --> D
+  C["终端会话"] --> D
+  D["目标变化时作废旧确认"]:::deepNode
+  D --> E["发送前再次核对目标"]
+  classDef deepNode fill:#132c30,color:#fff,stroke:#132c30,stroke-width:4px
+        </pre>
+        <div class="fallback">
+          <div class="pair"><div class="box">连接标签</div><div class="box">终端窗格</div><div class="box">终端会话</div></div>
+          <div class="seam">seam</div><div class="deep">目标变化时作废旧确认</div>
+          <div>↓　发送前再次核对目标</div>
+        </div>
+      </div>
+    </figure>
+  </div>
+  <div class="copy">
+    <span class="key">问题</span><p>目标比对已集中，但 8 个文件仍要把握检查时机，现有测试切走再切回时还得手动调用 checkCommandConfirmation，无法证明真实入口一定会执行检查。</p>
+    <span class="key">方向</span><p>在 desktop 内让激活目标和终端会话代次的变化同步作废旧确认，保留发送前核对及原有 PTY，布局存储无需了解命令栏。</p>
+    <span class="key">删除检验</span><p>删掉检查函数会让各入口重复比较目标。把失效处理放在目标变化的 seam 上即可增加 depth，无需新增 adapter。</p>
+  </div>
+  <ul class="wins">
+    <li><b>locality</b>失效时机归入同一 module</li>
+    <li><b>leverage</b>命令栏与历史重发共用保护</li>
+    <li><b>interface 测试</b>切走再切回，旧确认仍失效</li>
+  </ul>
+  <div class="note"><a href="../../internal/desktop/command_bar_test.go">command_bar_test.go:28–43</a> 手动触发检查。保留 <a href="../../scripts/verify-workspace-ui.ps1">verify-workspace-ui.ps1:328–332</a> 的断线验证，按<a href="../specs/20261120-terminal-workflow/spec.md">终端工作流规格</a>补测切换窗格与标签，遵循 <a href="../adr/0003-send-command-bar-to-current-terminal.md">ADR 0003</a> 的显式发送约束。</div>
+</article>
+<article id="queue">
+  <div class="heading">
+    <h2><span class="num">03</span>让传输队列统一判断任务是否结束</h2>
+    <div class="tags"><span class="worth">Worth exploring</span><span>in-process</span></div>
+  </div>
+  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/transfers.go">desktop/transfers.go:34–86,143–220</a> <a href="../../internal/desktop/transfer_view.go">desktop/transfer_view.go:22–61</a> <a href="../../internal/desktop/file_dialogs.go">desktop/file_dialogs.go:137–138</a> <a href="../../internal/desktop/app.go">desktop/app.go:114–119</a> <a href="../../internal/desktop/session.go">desktop/session.go:116–123</a></div>
+  <div class="charts grid gap-4">
+    <figure>
+      <figcaption><span>BEFORE</span>多个入口各自推断任务状态</figcaption>
+      <div class="art">
+        <div class="box">传输任务　·　取消函数 + 中文状态</div>
+        <div class="seam">seam</div>
+        <div class="pair">
+          <div class="box">关闭提示<br><code>cancel != nil</code></div>
+          <div class="box">清除历史<br><code>cancel == nil</code></div>
+        </div>
+        <div class="box">重试菜单　·　还要排除「已完成」</div>
+        <div class="risk">取消中 → 迟到的回调又写入「传输中」</div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption><span>AFTER</span>任务状态决定可用操作</figcaption>
+      <div class="art">
+        <div class="pair"><div class="box">关闭提示</div><div class="box">清除历史</div><div class="box">重试菜单</div></div>
+        <div class="seam">seam</div>
+        <div class="deep">传输队列 module
+          <small>等待中 / 传输中 / 等待处理同名文件</small>
+          <small>请求取消 → 取消中 → 收到结束结果</small>
+        </div>
+        <div class="sub">取消中仍属未结束，保留关闭提示</div>
+      </div>
+    </figure>
+  </div>
+  <div class="copy">
+    <span class="key">问题</span><p>菜单和关闭流程用取消函数判断任务是否结束，重试还读取中文状态，而开始传输或结束冲突等待的回调可能把「取消中」写回「传输中」。</p>
+    <span class="key">方向</span><p>由传输队列 module 统一判断状态变化以及清除、重试的条件，把提示文案与颜色留给界面，保留传输任务原始目标快照。</p>
+    <span class="key">删除检验</span><p>删掉 hasTransfers 只会移动循环，合并判断才能让调用方不再解释取消函数，seam 内的状态变化无需网络 adapter。</p>
+  </div>
+  <ul class="wins">
+    <li><b>locality</b>集中处理迟到的状态更新</li>
+    <li><b>leverage</b>菜单与关闭提示共享判断</li>
+    <li><b>interface 测试</b>取消中不能清除或重试</li>
+  </ul>
+  <div class="note"><a href="../../internal/desktop/session_close_test.go">session_close_test.go:10</a> 和 <a href="../../internal/desktop/diagnostics_test.go">diagnostics_test.go:45</a> 通过设置取消函数构造活动任务。建议补测排队与冲突等待期间取消的结果，状态回退尚未在窗口复现。</div>
+</article>
+<article id="rules">
+  <div class="heading">
+    <h2><span class="num">04</span>从日志高亮预设推导编译预算</h2>
+    <div class="tags"><span class="worth">Worth exploring</span><span>in-process</span></div>
+  </div>
+  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/library/highlight.go">library/highlight.go:46–57,83–108</a> <a href="../../internal/desktop/highlight_settings.go">desktop/highlight_settings.go:14–55</a> <a href="../../internal/highlight/pattern.go">highlight/pattern.go:12–42</a> <a href="../../internal/connection/highlight_rules.go">connection/highlight_rules.go:37–56</a></div>
+  <div class="charts grid gap-4">
+    <figure>
+      <figcaption><span>BEFORE</span>校验与编译各自维护一份事实</figcaption>
+      <div class="art">
+        <div class="box">偏好校验　·　固定预留 139 条指令</div>
+        <div class="bar"><b>139</b><span>自定义规则最多 885</span></div>
+        <div class="seam">总量上限 1,024</div>
+        <div class="box">桌面端排列七条预设，匹配器按启用项编译</div>
+        <div class="risk">修改预设表达式 → 需要人工复核 139</div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption><span>AFTER</span>同一份预设，保留两种计算范围</figcaption>
+      <div class="art">
+        <div class="deep">日志高亮 module · 预设与编译成本
+          <small>7 + 7 + 6 + 10 + 7 + 13 + 89 = 139</small>
+        </div>
+        <div class="seam">seam</div>
+        <div class="pair">
+          <div class="box">校验配置<br>全部规则都计入</div>
+          <div class="box">发布规则快照<br>只编译启用项</div>
+        </div>
+        <div class="sub">仍可切换规则，已显示的输出保持原色</div>
+      </div>
+    </figure>
+  </div>
+  <div class="copy">
+    <span class="key">问题</span><p>偏好校验写死 139，七条预设的表达式却由桌面端定义，将来改动表达式可能让保存时的预算和实际编译成本分离。</p>
+    <span class="key">方向</span><p>由同一份有序预设推导预留成本和匹配表达式，校验时继续为停用规则留足预算，发布时保持自定义规则优先。</p>
+    <span class="key">删除检验</span><p>只搬走常量仍需手工同步，把预设知识放回编译 implementation 才能消除重复，这段计算无需新增 adapter。</p>
+  </div>
+  <ul class="wins">
+    <li><b>locality</b>改预设时同步计算成本</li>
+    <li><b>leverage</b>保存、导入、发布共用定义</li>
+    <li><b>interface 测试</b>临界配置全部启用仍可着色</li>
+  </ul>
+  <div class="note">已用 Go 1.27.4 和项目的 highlight.Compile 核算，当前合计 139，预留准确。保留 <a href="../../internal/library/highlight_test.go">保存与导入失败保护</a> 和 <a href="../../internal/desktop/highlight_settings_test.go">实际输出颜色验证</a>。</div>
+</article>
+</section>
+<section id="top-recommendation">
+  <div class="micro">TOP RECOMMENDATION &nbsp; / &nbsp; 当前重点</div>
+  <h2>02　集中处理命令栏的发送确认失效</h2>
+  <p>目前 8 个文件有 11 处手动检查。先验证「切走再切回」和「标签移到另一窗格」都能作废旧确认，再让命令栏与历史重发共用同一套保护。</p>
+  <a href="#confirm">查看目标变化与确认失效的关系 ↑</a>
+</section>
+</main>
+</body>
+</html>
