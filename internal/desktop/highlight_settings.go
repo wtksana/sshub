@@ -8,13 +8,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"sshub/internal/connection"
+	"sshub/internal/highlight"
 	"sshub/internal/library"
 )
 
-// Date shapes are deliberately bounded; this is highlighting, not calendar validation.
-const highlightDatePattern = `(?:[0-9]{4}[-/][0-9]{2}[-/][0-9]{2}(?:[T ][0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.,][0-9]{1,9})?(?:Z|[+-][0-9]{2}:?[0-9]{2})?)?|[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.,][0-9]{1,9})?(?:Z|[+-][0-9]{2}:?[0-9]{2})?)`
-
-func compileHighlightPreferences(p library.Preferences) *connection.HighlightRules {
+func compileHighlightPreferences(p library.Preferences) (*connection.HighlightRules, error) {
 	config := p.EffectiveLogHighlight()
 	var rules []connection.HighlightRule
 	color := func(s string) [3]uint8 {
@@ -30,30 +28,28 @@ func compileHighlightPreferences(p library.Preferences) *connection.HighlightRul
 		}
 	}
 	// Preset order is fixed even when an imported file uses another list order.
-	for _, id := range []string{"trace", "debug", "info", "warn", "error", "fatal", "date"} {
-		for _, preset := range config.Builtins {
-			if preset.ID != id || !preset.Enabled {
-				continue
+	for _, preset := range highlight.Presets() {
+		for _, setting := range config.Builtins {
+			if setting.ID == preset.ID && setting.Enabled {
+				rules = append(rules, connection.HighlightRule{Pattern: preset.Pattern, Light: color(setting.LightColor), Dark: color(setting.DarkColor), WholeWord: true})
+				break
 			}
-			pattern := "(?i)" + id
-			switch id {
-			case "warn":
-				pattern = `(?i)warn(?:ing)?`
-			case "fatal":
-				pattern = `(?i)(?:fatal|panic)`
-			case "date":
-				pattern = highlightDatePattern
-			}
-			rules = append(rules, connection.HighlightRule{Pattern: pattern, Light: color(preset.LightColor), Dark: color(preset.DarkColor), WholeWord: true})
 		}
 	}
 	compiled, err := connection.CompileHighlightRules(rules)
 	if err != nil {
-		// Persisted preferences are validated before publication; fail closed if
-		// a future caller passes an invalid draft directly.
-		compiled, _ = connection.CompileHighlightRules(nil)
+		return nil, fmt.Errorf("日志高亮规则编译失败：%w", err)
 	}
-	return compiled
+	return compiled, nil
+}
+
+func terminalHighlightRules(rules *connection.HighlightRules) *connection.HighlightRules {
+	// A nil rule set selects the legacy level matcher. On compilation failure
+	// the terminal must instead pass through the original text.
+	if rules == nil {
+		return &connection.HighlightRules{}
+	}
+	return rules
 }
 
 func (a *app) beginSettings() {

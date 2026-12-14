@@ -101,7 +101,7 @@ figure+figure figcaption,figure+figure figcaption span{color:var(--green)}
     <span>初审时近 60 次提交 · 触及次数 &nbsp; <code>session.go</code> 10 &nbsp; <code>view.go</code> 8 &nbsp; <code>settings.go</code> 8 &nbsp; <code>files.go</code> 6</span>
   </div>
   <nav aria-label="审阅目录">
-    <a href="#browse">01　文件面板 · 已完成</a><a href="#confirm">02　命令栏 · 已完成</a><a href="#queue">03　传输队列 · 已完成</a><a href="#rules">04　日志高亮</a><a href="#top-recommendation">后续建议 ↓</a>
+    <a href="#browse">01　文件面板 · 已完成</a><a href="#confirm">02　命令栏 · 已完成</a><a href="#queue">03　传输队列 · 已完成</a><a href="#rules">04　日志高亮 · 已完成</a><a href="#top-recommendation">审阅总结 ↓</a>
   </nav>
 </header>
 <section id="candidates">
@@ -224,9 +224,9 @@ flowchart TB
 <article id="queue">
   <div class="heading">
     <h2><span class="num">03</span>让传输队列统一判断任务是否结束</h2>
-    <div class="tags"><span class="strong">已完成</span><span class="worth">Worth exploring</span><span>in-process</span></div>
+    <div class="tags"><span class="strong">已完成 · a2a9ec3</span><span class="worth">Worth exploring</span><span>in-process</span></div>
   </div>
-  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/transfer_queue.go">desktop/transfer_queue.go:13–294</a> <a href="../../internal/desktop/transfers.go">desktop/transfers.go:20–76</a> <a href="../../internal/desktop/transfer_view.go">desktop/transfer_view.go:13–100</a> <a href="../../internal/desktop/file_dialogs.go">desktop/file_dialogs.go:110–146</a> <a href="../../internal/desktop/session.go">desktop/session.go:122–311</a> <a href="../../internal/desktop/session_dialogs.go">desktop/session_dialogs.go:18–35</a> <a href="../../internal/desktop/app.go">desktop/app.go:101–120</a> <a href="../../internal/transfer/transfer.go">transfer/transfer.go:70–76</a></div>
+  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/desktop/transfer_queue.go">desktop/transfer_queue.go:13–294</a> <a href="../../internal/desktop/transfers.go">desktop/transfers.go:20–76</a> <a href="../../internal/desktop/transfer_view.go">desktop/transfer_view.go:13–100</a> <a href="../../internal/desktop/file_dialogs.go">desktop/file_dialogs.go:110–146</a> <a href="../../internal/desktop/session.go">desktop/session.go:122–315</a> <a href="../../internal/desktop/session_dialogs.go">desktop/session_dialogs.go:18–35</a> <a href="../../internal/desktop/app.go">desktop/app.go:106–125</a> <a href="../../internal/transfer/transfer.go">transfer/transfer.go:70–76</a></div>
   <div class="charts grid gap-4">
     <figure>
       <figcaption><span>BEFORE</span>多个入口各自推断任务状态</figcaption>
@@ -269,9 +269,9 @@ flowchart TB
 <article id="rules">
   <div class="heading">
     <h2><span class="num">04</span>从日志高亮预设推导编译预算</h2>
-    <div class="tags"><span class="worth">Worth exploring</span><span>in-process</span></div>
+    <div class="tags"><span class="strong">已完成</span><span class="worth">Worth exploring</span><span>in-process</span></div>
   </div>
-  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/library/highlight.go">library/highlight.go:46–57,83–108</a> <a href="../../internal/desktop/highlight_settings.go">desktop/highlight_settings.go:14–55</a> <a href="../../internal/highlight/pattern.go">highlight/pattern.go:12–42</a> <a href="../../internal/connection/highlight_rules.go">connection/highlight_rules.go:37–56</a></div>
+  <div class="files font-mono text-sm"><span>internal/</span><a href="../../internal/highlight/presets.go">highlight/presets.go:11–45</a> <a href="../../internal/highlight/pattern.go">highlight/pattern.go:12–42</a> <a href="../../internal/library/highlight.go">library/highlight.go:46–52,79–117</a> <a href="../../internal/desktop/highlight_settings.go">desktop/highlight_settings.go:15–53</a> <a href="../../internal/desktop/settings.go">desktop/settings.go:26–92</a> <a href="../../internal/desktop/migration.go">desktop/migration.go:112–140</a> <a href="../../internal/connection/highlight_rules.go">connection/highlight_rules.go:37–56</a></div>
   <div class="charts grid gap-4">
     <figure>
       <figcaption><span>BEFORE</span>校验与编译各自维护一份事实</figcaption>
@@ -292,30 +292,31 @@ flowchart TB
         <div class="seam">seam</div>
         <div class="pair">
           <div class="box">校验配置<br>全部规则都计入</div>
-          <div class="box">发布规则快照<br>只编译启用项</div>
+          <div class="box">准备规则快照<br>只编译启用项</div>
         </div>
-        <div class="sub">仍可切换规则，已显示的输出保持原色</div>
+        <div class="sub">写入成功后发布 · 历史输出保留原色</div>
       </div>
     </figure>
   </div>
   <div class="copy">
-    <span class="key">问题</span><p>偏好校验写死 139，七条预设的表达式却由桌面端定义，将来改动表达式可能让保存时的预算和实际编译成本分离。</p>
-    <span class="key">方向</span><p>由同一份有序预设推导预留成本和匹配表达式，校验时继续为停用规则留足预算，发布时保持自定义规则优先。</p>
-    <span class="key">删除检验</span><p>只搬走常量仍需手工同步，把预设知识放回编译 implementation 才能消除重复，这段计算无需新增 adapter。</p>
+    <span class="key">原问题</span><p>配置校验固定预留 139 条指令，表达式和默认颜色分散在桌面端与配置代码中。调整预设后容易算错可用额度。</p>
+    <span class="key">已实施</span><p>由同一份有序预设提供 ID、表达式和默认颜色。校验时按实际编译结果预留全部预设的成本，首次计算后缓存。保存和导入前编译启用项，写入成功后终端共享快照。</p>
+    <span class="key">删除检验</span><p>移除这份定义，默认设置、预算和匹配顺序就要分别维护。现在即使导入的预设顺序有变，各颜色与开关仍按 ID 对应。</p>
   </div>
   <ul class="wins">
-    <li><b>locality</b>改预设时同步计算成本</li>
-    <li><b>leverage</b>保存、导入、发布共用定义</li>
-    <li><b>interface 测试</b>临界配置全部启用仍可着色</li>
+    <li><b>locality</b>预设变动时自动核算预算</li>
+    <li><b>leverage</b>保存、导入和发布共用定义</li>
+    <li><b>interface 测试</b>885 条通过，886 条拒绝</li>
   </ul>
-  <div class="note">已用 Go 1.27.4 和项目的 highlight.Compile 核算，当前合计 139，预留准确。保留 <a href="../../internal/library/highlight_test.go">保存与导入失败保护</a> 和 <a href="../../internal/desktop/highlight_settings_test.go">实际输出颜色验证</a>。</div>
+  <div class="note"><a href="../../internal/highlight/presets_test.go">预设测试</a>核对七项成本合计 139。<a href="../../internal/library/highlight_test.go">配置测试</a>覆盖停用规则、临界保存与导入，<a href="../../internal/desktop/highlight_settings_test.go">终端输出测试</a>核对乱序导入后全部启用的着色结果。两项原生窗口专项均通过。<a href="../verification/20261214-highlight-budget.md">查看验证记录与未测项 ↗</a></div>
 </article>
 </section>
 <section id="top-recommendation">
-  <div class="micro">TOP RECOMMENDATION &nbsp; / &nbsp; 后续建议</div>
-  <h2>04　从日志高亮预设推导编译预算</h2>
-  <p>前三项已完成。下一项建议让偏好校验和实际编译共用七条预设，核对停用规则的预留成本及自定义规则的优先级。</p>
-  <a href="#rules">查看日志高亮的编译预算 ↑</a>
+  <div class="micro">REVIEW SUMMARY &nbsp; / &nbsp; 审阅总结</div>
+  <h2>四项重构均已完成</h2>
+  <p>文件面板优先完成用户导航，命令栏在发送前复核目标，传输队列统一管理取消和重试，日志高亮从预设推导预算。各项验证记录附在对应章节。</p>
+  <p>后续修改预设或升级 Go 时，先核对旧配置能否继续使用 885 条自定义指令。传输接管已验证主机身份确认，密码和私钥口令提示仍可按需补测。</p>
+  <a href="../architecture.md">查看架构说明 ↗</a>
 </section>
 </main>
 </body>

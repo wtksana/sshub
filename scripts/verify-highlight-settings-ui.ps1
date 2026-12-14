@@ -134,7 +134,8 @@ try {
     UI key Enter --settle | Out-Null
     if ((Snapshot) -notmatch 'key=settings-highlight-error-light-picker expanded') { throw 'Color well did not open by keyboard' }
     UI screenshot (Join-Path $directory 'color-picker.png') | Out-Null
-    $red = [regex]::Match((Snapshot), '(?m)^\s*(@e\d+) \[button\] "Red"').Groups[1].Value
+    $red = [regex]::Match((Snapshot), '(?m)^\s*(@e\d+) \[button\] "(?:红色|Red)"').Groups[1].Value
+    if (!$red) { throw 'Red swatch missing from color picker' }
     UI press $red --settle | Out-Null
     UI key Escape --settle | Out-Null
     if ((Snapshot) -notmatch 'value="#EF4444" key=settings-highlight-error-light') { throw 'Color well did not update draft' }

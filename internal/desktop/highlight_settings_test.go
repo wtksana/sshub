@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -29,7 +30,11 @@ func renderSettingsHighlight(t *testing.T, prefs library.Preferences, input stri
 	defer h.Close()
 	h.SetEnabled(true)
 	h.SetDark(dark)
-	h.SetRules(compileHighlightPreferences(prefs))
+	rules, err := compileHighlightPreferences(prefs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.SetRules(rules)
 	got, err := io.ReadAll(h)
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +119,7 @@ func TestBuiltinHighlightPublishOwnsSnapshotAndPreservesSwitch(t *testing.T) {
 			config.Builtins[i].Enabled = false
 		}
 	}
-	a.applyPreferences(p, false)
+	a.applyPreferences(mustPreparePreferences(t, p), false)
 	want := p.Clone()
 	p.LogHighlight.Builtins[0].LightColor = "#000000"
 	if !reflect.DeepEqual(a.preferences, want) {
@@ -147,7 +152,7 @@ func TestCustomHighlightPriorityCaseAndDraftIsolation(t *testing.T) {
 	}
 	a := newApp(t.TempDir())
 	defer a.close()
-	a.applyPreferences(p, false)
+	a.applyPreferences(mustPreparePreferences(t, p), false)
 	a.beginSettings()
 	a.settings.preferences.LogHighlight.Custom[0].Pattern = "changed"
 	view := ui.NewTester(a.settingsView, 900, 700)
@@ -167,5 +172,84 @@ func TestCustomHighlightPriorityCaseAndDraftIsolation(t *testing.T) {
 	config.Custom[0].Pattern = "mutated"
 	if a.preferences.LogHighlight.Custom[0].Pattern != "error" {
 		t.Fatal("caller changed published custom snapshot")
+	}
+}
+
+func TestHighlightImportedBudgetAndOutput(t *testing.T) {
+	a := newApp(t.TempDir())
+	defer a.close()
+	p := library.DefaultPreferences()
+	config := p.EffectiveLogHighlight()
+	p.LogHighlight = &config
+	slices.Reverse(config.Builtins)
+	for i, b := range config.Builtins {
+		if b.ID == "warn" {
+			config.Builtins[i].DarkColor = "#040506"
+		}
+	}
+	// Three 256-instruction literals plus one 117-instruction literal.
+	for _, n := range []int{254, 254, 254, 115} {
+		config.Custom = append(config.Custom, library.CustomHighlightRule{
+			Kind: "keyword", Pattern: strings.Repeat("x", n), Enabled: true, Color: "#010203",
+		})
+	}
+	plan, err := a.store.PreviewImport(library.Migration{Format: "sshub", Version: 1, Profiles: []library.PortableProfile{}, Preferences: &p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := mustPreparePreferences(t, *plan.PreferencesSnapshot())
+	if _, err := a.store.CommitImport(plan, nil, true); err != nil {
+		t.Fatal(err)
+	}
+	a.applyPreferences(next, false)
+	if !reflect.DeepEqual(a.store.Preferences(), a.preferences) {
+		t.Fatal("stored and published rules differ")
+	}
+	literal := strings.Repeat("x", 115)
+	input := literal + " WARNING PANIC\n"
+	h := connection.NewHighlightStream(settingsHighlightSource{strings.NewReader(input), 1})
+	defer h.Close()
+	h.SetEnabled(true)
+	h.SetDark(true)
+	h.SetRules(a.highlightRules)
+	// A rejected draft must leave the existing stream and published snapshot intact.
+	a.beginSettings()
+	a.settings.preferences.LogHighlight.Custom[3].Pattern += "x"
+	a.settings.preferences.LogHighlight.Custom[3].Enabled = false
+	a.saveSettings(a.settings)
+	if a.settings.err == "" || a.settings.busy || a.highlightRules != next.rules || !reflect.DeepEqual(a.preferences, p) {
+		t.Fatal("over-budget draft replaced published rules")
+	}
+	got, err := io.ReadAll(h)
+	want := "\x1b[38;2;1;2;3m" + literal + "\x1b[39m \x1b[38;2;4;5;6mWARNING\x1b[39m \x1b[38;2;248;81;73mPANIC\x1b[39m\n"
+	if err != nil || string(got) != want {
+		t.Fatalf("full budget: %q, %v", got, err)
+	}
+	// Charging disabled rules at runtime would exceed the per-fragment work limit.
+	for i := range config.Custom {
+		config.Custom[i].Enabled = false
+	}
+	prefix := strings.Repeat("x", 1500)
+	if got := renderSettingsHighlight(t, p, prefix+" INFO\n", 2048, false); got != prefix+" \x1b[38;2;26;127;55mINFO\x1b[39m\n" {
+		t.Fatal("disabled rules consumed runtime budget")
+	}
+}
+
+func TestHighlightCompilationFailurePreservesTerminalText(t *testing.T) {
+	p := library.DefaultPreferences()
+	config := p.EffectiveLogHighlight()
+	p.LogHighlight = &config
+	config.Custom = []library.CustomHighlightRule{{Kind: "regex", Pattern: "[", Color: "#010203", Enabled: true}}
+	rules, err := compileHighlightPreferences(p)
+	if err == nil || rules != nil {
+		t.Fatal("invalid pattern silently compiled")
+	}
+	input := "ERROR 中文\n"
+	h := connection.NewHighlightStream(settingsHighlightSource{strings.NewReader(input), 1})
+	defer h.Close()
+	h.SetRules(terminalHighlightRules(rules))
+	h.SetEnabled(true)
+	if got, err := io.ReadAll(h); err != nil || string(got) != input {
+		t.Fatalf("fallback output %q, %v", got, err)
 	}
 }

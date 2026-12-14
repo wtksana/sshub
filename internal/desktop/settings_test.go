@@ -8,6 +8,15 @@ import (
 	"sshub/internal/library"
 )
 
+func mustPreparePreferences(t *testing.T, p library.Preferences) *preparedPreferences {
+	t.Helper()
+	next, err := preparePreferences(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return next
+}
+
 func TestDefaultFontAndPerTabZoom(t *testing.T) {
 	dir := t.TempDir()
 	a := newApp(dir)
@@ -19,7 +28,7 @@ func TestDefaultFontAndPerTabZoom(t *testing.T) {
 	if err = a.store.SavePreferences(prefs); err != nil {
 		t.Fatal(err)
 	}
-	a.applyPreferences(prefs, false)
+	a.applyPreferences(mustPreparePreferences(t, prefs), false)
 	one := a.openTab(p)
 	a.zoom(one, 2, false)
 	two := a.openTab(p)
@@ -28,7 +37,7 @@ func TestDefaultFontAndPerTabZoom(t *testing.T) {
 	if err = a.store.SavePreferences(prefs); err != nil {
 		t.Fatal(err)
 	}
-	a.applyPreferences(prefs, false)
+	a.applyPreferences(mustPreparePreferences(t, prefs), false)
 	_, first := a.layout.Locate(one.key)
 	_, second := a.layout.Locate(two.key)
 	if first.FontSize != 18 || second.FontSize != 16 {
@@ -38,7 +47,7 @@ func TestDefaultFontAndPerTabZoom(t *testing.T) {
 	if first.FontSize != 15 {
 		t.Fatal("reset ignored configured default")
 	}
-	a.applyPreferences(prefs, true)
+	a.applyPreferences(mustPreparePreferences(t, prefs), true)
 	if second.FontSize != 15 {
 		t.Fatal("explicit reset not applied")
 	}

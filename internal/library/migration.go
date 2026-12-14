@@ -127,6 +127,16 @@ type ImportPlan struct {
 	prefs       *Preferences
 }
 
+// PreferencesSnapshot returns the preferences CommitImport will use, isolated
+// from both the editable preview and the private import plan.
+func (plan *ImportPlan) PreferencesSnapshot() *Preferences {
+	if plan.prefs == nil {
+		return nil
+	}
+	p := plan.prefs.Clone()
+	return &p
+}
+
 func (s *Store) PreviewImport(m Migration) (*ImportPlan, error) {
 	if err := validateMigration(m); err != nil {
 		return nil, err
@@ -137,8 +147,7 @@ func (s *Store) PreviewImport(m Migration) (*ImportPlan, error) {
 	if m.Preferences != nil {
 		p := m.Preferences.Clone()
 		plan.prefs = &p
-		copy := p.Clone()
-		plan.Preferences = &copy
+		plan.Preferences = plan.PreferencesSnapshot()
 	}
 	for _, p := range m.Profiles {
 		v := p.profile()

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/plugins/terminal"
 	"github.com/egoist/mygo/ui"
+	"sshub/internal/connection"
 	"sshub/internal/library"
 )
 
@@ -21,16 +22,29 @@ func (a *app) setDefaultFontSize(id int) {
 	}
 }
 
-func (a *app) applyPreferences(p library.Preferences, resetTabs bool) {
+// Keep the exact configuration and rules together across the background write.
+type preparedPreferences struct {
+	prefs library.Preferences
+	rules *connection.HighlightRules
+}
+
+func preparePreferences(p library.Preferences) (*preparedPreferences, error) {
 	if err := library.ValidatePreferences(p); err != nil {
-		a.actionError = err.Error()
-		return
+		return nil, err
 	}
-	a.preferences = p.Clone()
-	rules := compileHighlightPreferences(p)
+	rules, err := compileHighlightPreferences(p)
+	if err != nil {
+		return nil, err
+	}
+	return &preparedPreferences{prefs: p.Clone(), rules: rules}, nil
+}
+
+func (a *app) applyPreferences(next *preparedPreferences, resetTabs bool) {
+	p := next.prefs
+	a.preferences, a.highlightRules = p, next.rules
 	for _, tab := range a.tabs {
 		if tab.highlight != nil {
-			tab.highlight.SetRules(rules)
+			tab.highlight.SetRules(next.rules)
 		}
 		if resetTabs {
 			a.setDefaultFontSize(tab.key)
@@ -55,21 +69,22 @@ func (a *app) saveSettings(e *settingsEditor) {
 	}
 	p.UIFontSize, p.UIFontFamily = uiSize, strings.TrimSpace(p.UIFontFamily)
 	p.FontSize, p.FontFamily = size, strings.TrimSpace(p.FontFamily)
-	if err := library.ValidatePreferences(p); err != nil {
+	next, err := preparePreferences(p)
+	if err != nil {
 		e.err = err.Error()
 		return
 	}
 	e.busy, e.err = true, ""
 	reset := e.resetTabs
 	go func() {
-		err := a.store.SavePreferences(p)
+		err := a.store.SavePreferences(next.prefs)
 		a.dispatch(func() {
 			e.busy = false
 			if err != nil {
 				e.err = err.Error()
 				return
 			}
-			a.applyPreferences(p, reset)
+			a.applyPreferences(next, reset)
 			a.settings = nil
 			a.notice = "设置已保存"
 		})

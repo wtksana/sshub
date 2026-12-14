@@ -17,6 +17,7 @@ type app struct {
 	store                                *library.Store
 	diagnostics                          *diagnostics
 	preferences                          library.Preferences
+	highlightRules                       *connection.HighlightRules
 	settings                             *settingsEditor
 	migration                            *migrationEditor
 	profiles                             []library.Profile
@@ -93,6 +94,10 @@ func (a *app) load() {
 	}
 	a.store, a.loadError = s, ""
 	a.preferences = s.Preferences()
+	a.highlightRules, err = compileHighlightPreferences(a.preferences)
+	if err != nil {
+		a.actionError = err.Error()
+	}
 	a.trust = connection.NewTrustStore(a.dir)
 	a.refresh()
 	a.restoreLayout()

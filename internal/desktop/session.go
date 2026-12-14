@@ -141,6 +141,7 @@ func (a *app) startConnection(tab *sessionTab, retryOnly bool) {
 	tab.command = commandBar{confirm: true, text: tab.command.text}
 	attempt := tab.attempt
 	prefs := a.preferences
+	rules := a.highlightRules
 	fontSize := float32(prefs.FontSize)
 	scrollback := prefs.EffectiveScrollbackMiB() << 20
 	dark := prefs.Theme == "dark" || prefs.LogHighlightDefault && prefs.Theme == "system" && a.win != nil && mygo.Theme.IsDark()
@@ -205,7 +206,7 @@ func (a *app) startConnection(tab *sessionTab, retryOnly bool) {
 		}
 		observed := a.observeShell(shell)
 		highlight := connection.NewHighlightStream(observed)
-		highlight.SetRules(compileHighlightPreferences(prefs))
+		highlight.SetRules(terminalHighlightRules(rules))
 		highlight.SetDark(dark)
 		highlight.SetEnabled(prefs.LogHighlightDefault)
 		term, err := terminal.New(terminal.Options{
@@ -271,8 +272,11 @@ func (a *app) startConnection(tab *sessionTab, retryOnly bool) {
 			tab.term, tab.client, tab.status = term, client, "已连接"
 			tab.observed, _ = observed.(*observedShell)
 			tab.highlight, tab.highlightNotified = highlight, false
-			if prefs.LogHighlight != a.preferences.LogHighlight {
-				highlight.SetRules(compileHighlightPreferences(a.preferences))
+			if rules != a.highlightRules {
+				highlight.SetRules(terminalHighlightRules(a.highlightRules))
+			}
+			if a.highlightRules == nil {
+				a.actionError = "日志高亮不可用，终端将继续显示原文。"
 			}
 			a.zoom(tab, 0, false)
 			select {

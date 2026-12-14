@@ -109,10 +109,21 @@ func (a *app) commitMigration(e *migrationEditor) {
 		}
 		decisions[i] = library.ImportDecision{Mode: mode, Name: e.names[i]}
 	}
-	plan, apply := e.plan, e.applyPreferences
+	plan := e.plan
+	var next *preparedPreferences
+	if e.applyPreferences {
+		if p := plan.PreferencesSnapshot(); p != nil {
+			var err error
+			next, err = preparePreferences(*p)
+			if err != nil {
+				e.err = err.Error()
+				return
+			}
+		}
+	}
 	e.busy, e.err = true, ""
 	go func() {
-		result, err := a.store.CommitImport(plan, decisions, apply)
+		result, err := a.store.CommitImport(plan, decisions, next != nil)
 		a.dispatch(func() {
 			e.busy = false
 			if err != nil {
@@ -121,8 +132,8 @@ func (a *app) commitMigration(e *migrationEditor) {
 			}
 			a.remapImportedLayout(result.ReplacedIDs)
 			a.refresh()
-			if apply {
-				a.applyPreferences(a.store.Preferences(), false)
+			if next != nil {
+				a.applyPreferences(next, false)
 			}
 			a.migration = nil
 			a.notice = fmt.Sprintf("已导入 %d 个连接；凭据需重新输入，私钥路径需核对。现有标签保留原配置，使用新配置请从连接列表重新连接。", result.Count)
